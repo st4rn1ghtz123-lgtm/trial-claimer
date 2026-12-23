@@ -1,0 +1,211 @@
+package com.he.trialclaimer
+
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Bundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONObject
+import wallet.core.jni.CoinType
+import wallet.core.jni.HDWallet
+import wallet.core.jni.PrivateKey
+import wallet.core.jni.AnyAddress
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+class MainActivity : Activity() {
+    private lateinit var wv: WebView
+
+    companion object {
+        const val KEY_ALIAS = "sv_wallet_aes_key"
+        const val PREFS = "sv_wallet_prefs"
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        wv = WebView(this)
+        val s = wv.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = true
+        s.databaseEnabled = true
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        s.userAgentString = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+        wv.addJavascriptInterface(Bridge(), "AndroidBridge")
+        wv.webViewClient = WebViewClient()
+        wv.webChromeClient = WebChromeClient()
+        wv.loadUrl("file:///android_asset/index.html")
+        setContentView(wv)
+    }
+
+    override fun onBackPressed() {
+        if (wv.canGoBack()) wv.goBack() else super.onBackPressed()
+    }
+
+    // ---- AES-GCM vault backed by Android Keystore ----
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (ks.containsAlias(KEY_ALIAS)) {
+            return (ks.getEntry(KEY_ALIAS, null) as KeyStore.SecretKeyEntry).secretKey
+        }
+        val kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .build()
+        kg.init(spec)
+        return kg.generateKey()
+    }
+
+    private fun encryptSeed(plain: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = cipher.iv
+        val ct = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
+        val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
+        val ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP)
+        return "$ivB64:$ctB64"
+    }
+
+    private fun decryptSeed(enc: String): String {
+        val parts = enc.split(":")
+        if (parts.size != 2) return ""
+        val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+        val ct = Base64.decode(parts[1], Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
+    }
+
+    private fun coinFor(chain: String): CoinType {
+        return when (chain.uppercase()) {
+            "BTC" -> CoinType.BITCOIN
+            "LTC" -> CoinType.LITECOIN
+            "SOL" -> CoinType.SOLANA
+            "ETH" -> CoinType.ETHEREUM
+            "BNB" -> CoinType.SMARTCHAIN
+            "MATIC", "POL" -> CoinType.POLYGON
+            "ARB" -> CoinType.ARBITRUM
+            "OP" -> CoinType.OPTIMISM
+            "AVAX" -> CoinType.AVALANCHE
+            "FTM" -> CoinType.FANTOM
+            "CELO" -> CoinType.CELO
+            "TRX", "USDT" -> CoinType.TRON
+            "TON" -> CoinType.TON
+            "APT" -> CoinType.APTOS
+            "NEAR" -> CoinType.NEAR
+            "STRK" -> CoinType.STARKNET
+            "KAVA" -> CoinType.KAVA
+            "MNT" -> CoinType.MANTLE
+            "DOGE" -> CoinType.DOGECOIN
+            "BCH" -> CoinType.BITCOINCASH
+            "ZEC" -> CoinType.ZCASH
+            "DAI", "USDC", "LINK", "UNI", "AAVE", "PEPE", "SHIB", "WBTC", "WETH" -> CoinType.ETHEREUM
+            else -> CoinType.ETHEREUM
+        }
+    }
+
+    inner class Bridge {
+        private val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        @JavascriptInterface
+        fun copyText(text: String) {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("wallet", text))
+        }
+
+        @JavascriptInterface
+        fun generateSeed(): String {
+            val words = HDWallet(128, "").mnemonic
+            prefs.edit().putString("seed_enc", encryptSeed(words)).apply()
+            return words
+        }
+
+        @JavascriptInterface
+        fun getSeed(): String {
+            val enc = prefs.getString("seed_enc", "") ?: ""
+            if (enc.isEmpty()) return ""
+            return try { decryptSeed(enc) } catch (e: Exception) { "" }
+        }
+
+        @JavascriptInterface
+        fun hasSeed(): Boolean = (prefs.getString("seed_enc", "") ?: "").isNotEmpty()
+
+        @JavascriptInterface
+        fun deriveAddress(chain: String, index: Int): String {
+            val seed = getSeed()
+            if (seed.isEmpty()) return ""
+            return try {
+                val wallet = HDWallet(seed, "")
+                val coin = coinFor(chain)
+                wallet.getAddressForCoin(coin)
+            } catch (e: Exception) {
+                "ERR: ${e.message}"
+            }
+        }
+
+        @JavascriptInterface
+        fun signTransaction(chain: String, txJson: String): String {
+            // Trust Wallet Core signing is chain-specific; full raw tx signing added per-chain.
+            // For now returns a clear status so UI never fakes a signed tx.
+            return JSONObject().put("ok", false)
+                .put("err", "raw tx signing for $chain must be built with chain-specific TWC signing helper").toString()
+        }
+
+        @JavascriptInterface
+        fun httpRequest(method: String, urlStr: String, headersJson: String, body: String): String {
+            return try {
+                val conn = URL(urlStr).openConnection() as HttpURLConnection
+                conn.requestMethod = method
+                conn.connectTimeout = 20000
+                conn.readTimeout = 20000
+                if (headersJson.isNotEmpty()) {
+                    val h = JSONObject(headersJson)
+                    val keys = h.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        conn.setRequestProperty(k, h.getString(k))
+                    }
+                }
+                if (body.isNotEmpty() && method != "GET") {
+                    conn.doOutput = true
+                    if (conn.getRequestProperty("Content-Type") == null)
+                        conn.setRequestProperty("Content-Type", "application/json")
+                    conn.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+                }
+                val code = conn.responseCode
+                val stream = if (code >= 400) conn.errorStream else conn.inputStream
+                val br = BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8))
+                val sb = StringBuilder()
+                var line: String?
+                while (br.readLine().also { line = it } != null) sb.append(line)
+                br.close()
+                JSONObject().put("status", code).put("body", sb.toString()).toString()
+            } catch (e: Exception) {
+                JSONObject().put("status", 0).put("body", "ERR: ${e.message}").toString()
+            }
+        }
+    }
+}
