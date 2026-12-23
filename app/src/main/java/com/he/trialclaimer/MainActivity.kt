@@ -16,16 +16,18 @@ import android.webkit.WebViewClient
 import org.json.JSONObject
 import wallet.core.jni.CoinType
 import wallet.core.jni.HDWallet
+import wallet.core.jni.AnySigner
+import wallet.core.jni.Bitcoin
+import wallet.core.jni.Ethereum
+import wallet.core.jni.Solana
+import wallet.core.jni.Tron
 import wallet.core.jni.PrivateKey
-import wallet.core.jni.AnyAddress
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
-import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -61,7 +63,6 @@ class MainActivity : Activity() {
         if (wv.canGoBack()) wv.goBack() else super.onBackPressed()
     }
 
-    // ---- AES-GCM vault backed by Android Keystore ----
     private fun getOrCreateKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (ks.containsAlias(KEY_ALIAS)) {
@@ -84,9 +85,7 @@ class MainActivity : Activity() {
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val iv = cipher.iv
         val ct = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
-        val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
-        val ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP)
-        return "$ivB64:$ctB64"
+        return Base64.encodeToString(iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(ct, Base64.NO_WRAP)
     }
 
     private fun decryptSeed(enc: String): String {
@@ -99,83 +98,63 @@ class MainActivity : Activity() {
         return String(cipher.doFinal(ct), StandardCharsets.UTF_8)
     }
 
-    private fun coinFor(chain: String): CoinType {
-        return when (chain.uppercase()) {
-            "BTC" -> CoinType.BITCOIN
-            "LTC" -> CoinType.LITECOIN
-            "SOL" -> CoinType.SOLANA
-            "ETH" -> CoinType.ETHEREUM
-            "BNB" -> CoinType.SMARTCHAIN
-            "MATIC", "POL" -> CoinType.POLYGON
-            "ARB" -> CoinType.ARBITRUM
-            "OP" -> CoinType.OPTIMISM
-            "AVAX" -> CoinType.AVALANCHE
-            "FTM" -> CoinType.FANTOM
-            "CELO" -> CoinType.CELO
-            "TRX", "USDT" -> CoinType.TRON
-            "TON" -> CoinType.TON
-            "APT" -> CoinType.APTOS
-            "NEAR" -> CoinType.NEAR
-            "STRK" -> CoinType.STARKNET
-            "KAVA" -> CoinType.KAVA
-            "MNT" -> CoinType.MANTLE
-            "DOGE" -> CoinType.DOGECOIN
-            "BCH" -> CoinType.BITCOINCASH
-            "ZEC" -> CoinType.ZCASH
-            "DAI", "USDC", "LINK", "UNI", "AAVE", "PEPE", "SHIB", "WBTC", "WETH" -> CoinType.ETHEREUM
-            else -> CoinType.ETHEREUM
-        }
+    private fun coinFor(chain: String): CoinType = when (chain.uppercase()) {
+        "BTC" -> CoinType.BITCOIN
+        "LTC" -> CoinType.LITECOIN
+        "SOL" -> CoinType.SOLANA
+        "ETH" -> CoinType.ETHEREUM
+        "BNB" -> CoinType.SMARTCHAIN
+        "MATIC", "POL" -> CoinType.POLYGON
+        "ARB" -> CoinType.ARBITRUM
+        "OP" -> CoinType.OPTIMISM
+        "AVAX" -> CoinType.AVALANCHE
+        "FTM" -> CoinType.FANTOM
+        "CELO" -> CoinType.CELO
+        "TRX", "USDT" -> CoinType.TRON
+        "TON" -> CoinType.TON
+        "APT" -> CoinType.APTOS
+        "NEAR" -> CoinType.NEAR
+        "STRK" -> CoinType.STARKNET
+        "KAVA" -> CoinType.KAVA
+        "MNT" -> CoinType.MANTLE
+        "DOGE" -> CoinType.DOGECOIN
+        "BCH" -> CoinType.BITCOINCASH
+        "ZEC" -> CoinType.ZCASH
+        "DAI", "USDC", "LINK", "UNI", "AAVE", "PEPE", "SHIB", "WBTC", "WETH" -> CoinType.ETHEREUM
+        else -> CoinType.ETHEREUM
     }
 
     inner class Bridge {
         private val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-        @JavascriptInterface
-        fun copyText(text: String) {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("wallet", text))
+        @JavascriptInterface fun copyText(text: String) {
+            (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager)
+                .setPrimaryClip(ClipData.newPlainText("wallet", text))
         }
 
-        @JavascriptInterface
-        fun generateSeed(): String {
+        @JavascriptInterface fun generateSeed(): String {
             val words = HDWallet(128, "").mnemonic
             prefs.edit().putString("seed_enc", encryptSeed(words)).apply()
             return words
         }
 
-        @JavascriptInterface
-        fun getSeed(): String {
+        @JavascriptInterface fun getSeed(): String {
             val enc = prefs.getString("seed_enc", "") ?: ""
-            if (enc.isEmpty()) return ""
-            return try { decryptSeed(enc) } catch (e: Exception) { "" }
+            return if (enc.isEmpty()) "" else try { decryptSeed(enc) } catch (e: Exception) { "" }
         }
 
-        @JavascriptInterface
-        fun hasSeed(): Boolean = (prefs.getString("seed_enc", "") ?: "").isNotEmpty()
+        @JavascriptInterface fun hasSeed(): Boolean =
+            (prefs.getString("seed_enc", "") ?: "").isNotEmpty()
 
-        @JavascriptInterface
-        fun deriveAddress(chain: String, index: Int): String {
+        @JavascriptInterface fun deriveAddress(chain: String, index: Int): String {
             val seed = getSeed()
             if (seed.isEmpty()) return ""
             return try {
-                val wallet = HDWallet(seed, "")
-                val coin = coinFor(chain)
-                wallet.getAddressForCoin(coin)
-            } catch (e: Exception) {
-                "ERR: ${e.message}"
-            }
+                HDWallet(seed, "").getAddressForCoin(coinFor(chain))
+            } catch (e: Exception) { "ERR: ${e.message}" }
         }
 
-        @JavascriptInterface
-        fun signTransaction(chain: String, txJson: String): String {
-            // Trust Wallet Core signing is chain-specific; full raw tx signing added per-chain.
-            // For now returns a clear status so UI never fakes a signed tx.
-            return JSONObject().put("ok", false)
-                .put("err", "raw tx signing for $chain must be built with chain-specific TWC signing helper").toString()
-        }
-
-        @JavascriptInterface
-        fun httpRequest(method: String, urlStr: String, headersJson: String, body: String): String {
+        @JavascriptInterface fun httpRequest(method: String, urlStr: String, headersJson: String, body: String): String {
             return try {
                 val conn = URL(urlStr).openConnection() as HttpURLConnection
                 conn.requestMethod = method
@@ -205,6 +184,75 @@ class MainActivity : Activity() {
                 JSONObject().put("status", code).put("body", sb.toString()).toString()
             } catch (e: Exception) {
                 JSONObject().put("status", 0).put("body", "ERR: ${e.message}").toString()
+            }
+        }
+
+        @JavascriptInterface fun signEvmTx(chain: String, to: String, amountWei: String, nonce: Int, gasPrice: String, chainId: Int): String {
+            return try {
+                val seed = getSeed()
+                if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
+                val wallet = HDWallet(seed, "")
+                val pk: PrivateKey = wallet.getKeyForCoin(coinFor(chain))
+                val signingInput = Ethereum.SigningInput.newBuilder()
+                    .setChainId(chainId)
+                    .setNonce(nonce.toLong())
+                    .setGasPrice(gasPrice)
+                    .setGasLimit("21000")
+                    .setToAddress(to)
+                    .setTransaction(Ethereum.Transaction.newBuilder()
+                        .setTransfer(Ethereum.Transaction.Transfer.newBuilder()
+                            .setAmount(amountWei)
+                            .build())
+                        .build())
+                    .setPrivateKey(pk.data())
+                    .build()
+                val output = AnySigner.sign(signingInput.toByteArray(), CoinType.ETHEREUM, Ethereum.SigningOutput.parser())
+                JSONObject().put("ok", true).put("encoded", output.encoded).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("err", e.message).toString()
+            }
+        }
+
+        @JavascriptInterface fun signBtcTx(chain: String, to: String, amountSats: Long, feeSats: Long): String {
+            return try {
+                val seed = getSeed()
+                if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
+                val coin = if (chain.equals("LTC", true)) CoinType.LITECOIN else CoinType.BITCOIN
+                val wallet = HDWallet(seed, "")
+                val pk = wallet.getKeyForCoin(coin)
+                val signingInput = Bitcoin.SigningInput.newBuilder()
+                    .setHashType(Bitcoin.ScriptHashType.P2WPKH)
+                    .setAmount(amountSats)
+                    .setByteFee(feeSats)
+                    .setToAddress(to)
+                    .setChangeAddress(wallet.getAddressForCoin(coin))
+                    .addPrivateKey(pk.data().toByteArray())
+                    .build()
+                val output = AnySigner.sign(signingInput.toByteArray(), coin, Bitcoin.SigningOutput.parser())
+                JSONObject().put("ok", true).put("encoded", output.encoded).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("err", e.message).toString()
+            }
+        }
+
+        @JavascriptInterface fun signSolTx(chain: String, to: String, amountLamports: Long, recentBlockhash: String): String {
+            return try {
+                val seed = getSeed()
+                if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
+                val wallet = HDWallet(seed, "")
+                val pk = wallet.getKeyForCoin(CoinType.SOLANA)
+                val signingInput = Solana.SigningInput.newBuilder()
+                    .setRecentBlockhash(recentBlockhash)
+                    .setPrivateKey(pk.data())
+                    .setTransferTransaction(Solana.Transfer.newBuilder()
+                        .setToPubkey(to)
+                        .setLamports(amountLamports)
+                        .build())
+                    .build()
+                val output = AnySigner.sign(signingInput.toByteArray(), CoinType.SOLANA, Solana.SigningOutput.parser())
+                JSONObject().put("ok", true).put("encoded", output.encoded).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("err", e.message).toString()
             }
         }
     }
