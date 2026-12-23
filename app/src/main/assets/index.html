@@ -103,6 +103,14 @@ function genIdentity(){
   document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
 }
 
+window.__onToken = function(tok){
+  if(!tok) return;
+  const el = document.getElementById('d_token');
+  if(el) el.value = tok;
+  const st = document.getElementById('dc_status');
+  if(st) st.textContent = 'TOKEN GRABBED: ' + tok.slice(0,24) + '...';
+};
+
 function saveAccount(){
   const email = document.getElementById('d_email').value.trim();
   const pass = document.getElementById('d_password').value.trim();
