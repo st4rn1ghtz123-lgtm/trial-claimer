@@ -13,15 +13,15 @@ import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.google.protobuf.ByteString
 import org.json.JSONObject
-import wallet.core.jni.CoinType
-import wallet.core.jni.HDWallet
 import wallet.core.jni.AnySigner
 import wallet.core.jni.Bitcoin
+import wallet.core.jni.CoinType
 import wallet.core.jni.Ethereum
-import wallet.core.jni.Solana
-import wallet.core.jni.Tron
+import wallet.core.jni.HDWallet
 import wallet.core.jni.PrivateKey
+import wallet.core.jni.Solana
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
@@ -124,6 +124,15 @@ class MainActivity : Activity() {
         else -> CoinType.ETHEREUM
     }
 
+    private fun hexToBytes(hex: String): ByteArray {
+        val clean = hex.removePrefix("0x")
+        val out = ByteArray(clean.length / 2)
+        for (i in out.indices) {
+            out[i] = clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+        return out
+    }
+
     inner class Bridge {
         private val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -142,9 +151,6 @@ class MainActivity : Activity() {
             val enc = prefs.getString("seed_enc", "") ?: ""
             return if (enc.isEmpty()) "" else try { decryptSeed(enc) } catch (e: Exception) { "" }
         }
-
-        @JavascriptInterface fun hasSeed(): Boolean =
-            (prefs.getString("seed_enc", "") ?: "").isNotEmpty()
 
         @JavascriptInterface fun deriveAddress(chain: String, index: Int): String {
             val seed = getSeed()
@@ -192,8 +198,8 @@ class MainActivity : Activity() {
                 val seed = getSeed()
                 if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
                 val wallet = HDWallet(seed, "")
-                val pk: PrivateKey = wallet.getKeyForCoin(coinFor(chain))
-                val signingInput = Ethereum.SigningInput.newBuilder()
+                val pk: PrivateKey = wallet.getKeyForCoin(CoinType.ETHEREUM)
+                val input = Ethereum.SigningInput.newBuilder()
                     .setChainId(chainId)
                     .setNonce(nonce.toLong())
                     .setGasPrice(gasPrice)
@@ -204,9 +210,39 @@ class MainActivity : Activity() {
                             .setAmount(amountWei)
                             .build())
                         .build())
-                    .setPrivateKey(pk.data())
+                    .setPrivateKey(ByteString.copyFrom(pk.data()))
                     .build()
-                val output = AnySigner.sign(signingInput.toByteArray(), CoinType.ETHEREUM, Ethereum.SigningOutput.parser())
+                val output = AnySigner.sign(input.toByteArray(), CoinType.ETHEREUM, Ethereum.SigningOutput.parser())
+                JSONObject().put("ok", true).put("encoded", output.encoded).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("err", e.message).toString()
+            }
+        }
+
+        @JavascriptInterface fun signErc20Tx(chain: String, contract: String, to: String, amountRaw: String, decimals: Int, nonce: Int, gasPrice: String, chainId: Int): String {
+            return try {
+                val seed = getSeed()
+                if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
+                val wallet = HDWallet(seed, "")
+                val pk: PrivateKey = wallet.getKeyForCoin(CoinType.ETHEREUM)
+                val cleanTo = to.removePrefix("0x").padStart(64, '0')
+                val amountHex = java.math.BigInteger(amountRaw).toString(16).padStart(64, '0')
+                val dataHex = "a9059cbb" + cleanTo + amountHex
+                val input = Ethereum.SigningInput.newBuilder()
+                    .setChainId(chainId)
+                    .setNonce(nonce.toLong())
+                    .setGasPrice(gasPrice)
+                    .setGasLimit("65000")
+                    .setToAddress(contract)
+                    .setTransaction(Ethereum.Transaction.newBuilder()
+                        .setContractGeneric(Ethereum.Transaction.ContractGeneric.newBuilder()
+                            .setAmount("0")
+                            .setData(ByteString.copyFrom(hexToBytes(dataHex)))
+                            .build())
+                        .build())
+                    .setPrivateKey(ByteString.copyFrom(pk.data()))
+                    .build()
+                val output = AnySigner.sign(input.toByteArray(), CoinType.ETHEREUM, Ethereum.SigningOutput.parser())
                 JSONObject().put("ok", true).put("encoded", output.encoded).toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("err", e.message).toString()
@@ -220,15 +256,15 @@ class MainActivity : Activity() {
                 val coin = if (chain.equals("LTC", true)) CoinType.LITECOIN else CoinType.BITCOIN
                 val wallet = HDWallet(seed, "")
                 val pk = wallet.getKeyForCoin(coin)
-                val signingInput = Bitcoin.SigningInput.newBuilder()
+                val input = Bitcoin.SigningInput.newBuilder()
                     .setHashType(Bitcoin.ScriptHashType.P2WPKH)
                     .setAmount(amountSats)
                     .setByteFee(feeSats)
                     .setToAddress(to)
                     .setChangeAddress(wallet.getAddressForCoin(coin))
-                    .addPrivateKey(pk.data().toByteArray())
+                    .addPrivateKey(ByteString.copyFrom(pk.data()))
                     .build()
-                val output = AnySigner.sign(signingInput.toByteArray(), coin, Bitcoin.SigningOutput.parser())
+                val output = AnySigner.sign(input.toByteArray(), coin, Bitcoin.SigningOutput.parser())
                 JSONObject().put("ok", true).put("encoded", output.encoded).toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("err", e.message).toString()
@@ -241,70 +277,19 @@ class MainActivity : Activity() {
                 if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
                 val wallet = HDWallet(seed, "")
                 val pk = wallet.getKeyForCoin(CoinType.SOLANA)
-                val signingInput = Solana.SigningInput.newBuilder()
+                val input = Solana.SigningInput.newBuilder()
                     .setRecentBlockhash(recentBlockhash)
-                    .setPrivateKey(pk.data())
+                    .setPrivateKey(ByteString.copyFrom(pk.data()))
                     .setTransferTransaction(Solana.Transfer.newBuilder()
                         .setToPubkey(to)
                         .setLamports(amountLamports)
                         .build())
                     .build()
-                val output = AnySigner.sign(signingInput.toByteArray(), CoinType.SOLANA, Solana.SigningOutput.parser())
+                val output = AnySigner.sign(input.toByteArray(), CoinType.SOLANA, Solana.SigningOutput.parser())
                 JSONObject().put("ok", true).put("encoded", output.encoded).toString()
             } catch (e: Exception) {
                 JSONObject().put("ok", false).put("err", e.message).toString()
             }
         }
-
-        @JavascriptInterface
-        fun signErc20Tx(
-            chain: String,
-            contract: String,
-            to: String,
-            amountRaw: String,
-            decimals: Int,
-            nonce: Int,
-            gasPrice: String,
-            chainId: Int
-        ): String {
-            return try {
-                val seed = getSeed()
-                if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
-                val wallet = HDWallet(seed, "")
-                val pk: PrivateKey = wallet.getKeyForCoin(coinFor(chain))
-                val cleanTo = to.removePrefix("0x").padStart(64, '0')
-                val amountHex = java.math.BigInteger(amountRaw).toString(16).padStart(64, '0')
-                val data = "0xa9059cbb" + cleanTo + amountHex
-                val signingInput = Ethereum.SigningInput.newBuilder()
-                    .setChainId(chainId)
-                    .setNonce(nonce.toLong())
-                    .setGasPrice(gasPrice)
-                    .setGasLimit("65000")
-                    .setToAddress(contract)
-                    .setTransaction(Ethereum.Transaction.newBuilder()
-                        .setContractGeneric(Ethereum.Transaction.ContractGeneric.newBuilder()
-                            .setAmount(amountRaw)
-                            .setData(byteArrayToHex(data).let { hexStringToByteArray(it) })
-                            .build())
-                        .build())
-                    .setPrivateKey(pk.data())
-                    .build()
-                val output = AnySigner.sign(signingInput.toByteArray(), CoinType.ETHEREUM, Ethereum.SigningOutput.parser())
-                JSONObject().put("ok", true).put("encoded", output.encoded).toString()
-            } catch (e: Exception) {
-                JSONObject().put("ok", false).put("err", e.message).toString()
-            }
-        }
-
-        private fun byteArrayToHex(s: String): String = s
-        private fun hexStringToByteArray(s: String): ByteArray {
-            val clean = s.removePrefix("0x")
-            val out = ByteArray(clean.length / 2)
-            for (i in out.indices) {
-                out[i] = clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
-            }
-            return out
-        }
-
     }
 }
