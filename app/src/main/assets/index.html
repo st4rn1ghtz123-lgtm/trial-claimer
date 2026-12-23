@@ -37,11 +37,11 @@
 </div>
 
 <div class="panel active" id="panel-mail">
-  <label>Email</label><input id="mail" placeholder="name@domain.com">
+  <label>Email (from tmailgo)</label><input id="mail" placeholder="name@domain.com">
   <label>Mail Password</label><input id="mail_pass" placeholder="inbox password">
-  <button onclick="loginMail()">Login Mail &amp; Poll for OTP</button>
+  <button onclick="openTmailInApp()">Open tmailgo.com in App (Login &amp; Read OTP)</button>
   <button onclick="copyMail()">Copy email:pass</button>
-  <div class="status" id="inbox">paste your temp mail email + pass, then login.</div>
+  <div class="status" id="inbox">tap "Open tmailgo.com in App", log in with the email/pass, read the OTP. press phone Back to return.</div>
 </div>
 
 <div class="panel" id="panel-discord">
@@ -58,9 +58,8 @@
   <label>Discord Token</label><textarea id="d_token" rows="2" placeholder="MTU..."></textarea>
 
   <button onclick="genIdentity()">Auto-fill Random Identity</button>
-  <button onclick="openDiscordInApp()">Open Discord Register (in app)</button>
-  <button onclick="openDiscordLogin()">Open Discord Login (in app)</button>
-  <button onclick="pollInbox()">Check Mail for OTP / Link</button>
+  <button onclick="openDiscordRegister()">Open Discord Register in App (solve captcha)</button>
+  <button onclick="openDiscordLogin()">Open Discord Login in App</button>
   <button onclick="saveAccount()">Save Account (email:pass:token)</button>
   <div class="status" id="dc_status">ready.</div>
 </div>
@@ -72,8 +71,6 @@
 </div>
 
 <script>
-let mailData = { email:'', pass:'', token:'', id:'' };
-
 function showTab(t){
   ['mail','discord','accounts'].forEach(x=>{
     document.getElementById('panel-'+x).classList.toggle('active', x===t);
@@ -82,40 +79,19 @@ function showTab(t){
   if(t==='accounts') renderAccounts();
 }
 
-function bridge(method, url, headers, body) {
-  const r = JSON.parse(AndroidBridge.httpRequest(method, url, JSON.stringify(headers||{}), body||''));
-  return { status: r.status, text: r.body };
-}
-
 function rand(n){ let s=''; const c='abcdefghijklmnopqrstuvwxyz0123456789';
   for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
 
-function loginMail(){
-  const out = document.getElementById('inbox');
-  const email = document.getElementById('mail').value.trim();
-  const pass = document.getElementById('mail_pass').value.trim();
-  if(!email || !pass){ out.textContent = 'email and password required'; return; }
-  out.textContent = 'logging in to mail.tm...';
-  try {
-    const lg = bridge('POST', 'https://api.mail.tm/token', {'Accept':'application/json'}, JSON.stringify({address:email, password:pass}));
-    if(lg.status !== 200){
-      out.textContent = 'login failed ('+lg.status+'): '+lg.text.slice(0,200);
-      return;
-    }
-    const d = JSON.parse(lg.text);
-    mailData = { email, pass, token: d.token, id: d.id };
-    document.getElementById('d_email').value = email;
-    out.textContent = 'logged in: '+email+'\npolling for OTP...';
-    pollInbox();
-  } catch(e) {
-    out.textContent = 'error: '+e.message;
-  }
-}
+function openTmailInApp(){ AndroidBridge.openUrl('https://tmailgo.com/'); }
+function openDiscordRegister(){ AndroidBridge.openUrl('https://discord.com/register'); }
+function openDiscordLogin(){ AndroidBridge.openUrl('https://discord.com/login'); }
 
 function copyMail(){
-  const txt = mailData.email + ':' + mailData.pass;
+  const email = document.getElementById('mail').value.trim();
+  const pass = document.getElementById('mail_pass').value.trim();
+  const txt = email + ':' + pass;
   AndroidBridge.copyText(txt);
-  document.getElementById('inbox').textContent = 'copied: '+txt;
+  document.getElementById('inbox').textContent = 'copied: ' + txt;
 }
 
 function genIdentity(){
@@ -125,39 +101,6 @@ function genIdentity(){
   document.getElementById('d_month').value = String(1 + Math.floor(Math.random()*12)).padStart(2,'0');
   document.getElementById('d_day').value = String(1 + Math.floor(Math.random()*28)).padStart(2,'0');
   document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
-}
-
-function openDiscordInApp(){ AndroidBridge.openDiscordInApp(); }
-function openDiscordLogin(){ AndroidBridge.openDiscordLogin(); }
-
-function pollInbox(){
-  const out = document.getElementById('dc_status');
-  if(!mailData.token){ out.textContent = 'login mail first'; return; }
-  out.textContent = 'polling inbox...';
-  let i = 0;
-  const tick = () => {
-    i++;
-    const r = bridge('GET', 'https://api.mail.tm/messages',
-      {'Accept':'application/json','Authorization':'Bearer '+mailData.token});
-    if(r.status === 200){
-      try {
-        const msgs = JSON.parse(r.text);
-        const list = msgs['hydra:member'] || [];
-        for(const m of list){
-          const full = JSON.parse(bridge('GET', 'https://api.mail.tm/messages/'+m.id,
-            {'Accept':'application/json','Authorization':'Bearer '+mailData.token}).text);
-          const body = (full.text||'') + (Array.isArray(full.html)?full.html.join(''):(full.html||''));
-          const code = (body.match(/(\d{6})/)||[])[1];
-          const link = (body.match(/https:\/\/discord\.com\/[^\s"'<>]+/)||[])[0];
-          if(code){ out.textContent = 'OTP CODE: '+code; return; }
-          if(link){ out.textContent = 'VERIFY LINK: '+link; return; }
-        }
-      } catch(e){}
-    }
-    if(i < 40) setTimeout(tick, 3000);
-    else out.textContent = 'no code yet';
-  };
-  tick();
 }
 
 function saveAccount(){
