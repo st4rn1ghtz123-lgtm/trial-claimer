@@ -88,8 +88,9 @@ function showTab(t){
   if(t==='accounts') renderAccounts();
 }
 
-function bridgeHttp(method, url, body='') {
+function bridgeHttp(method, url, body='', auth='') {
   const h = {'Accept':'application/json'};
+  if(auth) h['Authorization'] = 'Bearer ' + auth;
   if(window.AndroidBridge) {
     const r = JSON.parse(AndroidBridge.httpRequest(method, url, JSON.stringify(h), body));
     return { status: r.status, text: r.body };
@@ -102,8 +103,12 @@ async function genMail(){
   const out = document.getElementById('inbox');
   out.textContent = 'generating...';
   try {
-    const dom = JSON.parse((await bridgeHttp('GET', MT+'/domains?page=1')).text);
-    const domain = dom['hydra:member'][0].domain;
+    const dr = await bridgeHttp('GET', MT+'/domains?page=1');
+    let dom;
+    try { dom = JSON.parse(dr.text); } catch(e){ throw new Error('domains http '+dr.status+': '+dr.text.slice(0,120)); }
+    const arr = dom['hydra:member'] || dom['hydra:collection'] || [];
+    if(!arr.length) throw new Error('domains empty http '+dr.status+': '+dr.text.slice(0,120));
+    const domain = arr[0].domain || (arr[0]['@id']||'').split('/').pop();
     const email = 'u' + rand(10) + '@' + domain;
     const pass = rand(14) + '!A1';
 
@@ -142,7 +147,11 @@ function genIdentity(){
   document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
 }
 
-function openDiscordWeb(){ if(window.AndroidBridge) AndroidBridge.openDiscord(); }
+function openDiscordWeb(){
+  // navigate the main webview to discord register (top-level, bypasses frame-ancestors)
+  if(window.AndroidBridge) AndroidBridge.openDiscordInApp();
+  else location.href = 'https://discord.com/register';
+}
 
 async function pollInbox(){
   const out = document.getElementById('dc_status');
@@ -152,11 +161,11 @@ async function pollInbox(){
     try{
       const r = await bridgeHttp('GET', MT+'/messages', '');
       // mail.tm needs auth header — use custom call
-      const msgs = JSON.parse((await bridgeHttp('GET', MT+'/messages', '')).text);
+      const msgs = JSON.parse((await bridgeHttp('GET', MT+'/messages', '', mailData.token)).text);
       const list = msgs['hydra:member'] || [];
       for(const m of list){
         if((m.subject||'').toLowerCase().includes('discord') || (m.from&&m.from.address.includes('discord'))){
-          const full = JSON.parse((await bridgeHttp('GET', MT+'/messages/'+m.id, '')).text);
+          const full = JSON.parse((await bridgeHttp('GET', MT+'/messages/'+m.id, '', mailData.token)).text);
           const body = (full.text||'') + (Array.isArray(full.html)?full.html.join(''):(full.html||''));
           const code = (body.match(/(\d{6})/)||[])[1];
           const link = (body.match(/https:\/\/discord\.com\/[^\s"'<>]+/)||[])[0];

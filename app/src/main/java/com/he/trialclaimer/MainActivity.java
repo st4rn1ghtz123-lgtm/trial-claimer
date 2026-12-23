@@ -50,6 +50,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void openDiscordInApp() {
+            runOnUiThread(() -> wv.loadUrl("https://discord.com/register"));
+        }
+
+        @JavascriptInterface
         public void openDiscord() {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://discord.com/register"));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
