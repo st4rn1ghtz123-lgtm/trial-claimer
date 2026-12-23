@@ -9,15 +9,20 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
 import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
+import java.util.UUID;
 
 public class MainActivity extends Activity {
     private WebView wv;
+    private String lastFingerprint = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -57,49 +62,78 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void openHome() {
-            runOnUiThread(() -> wv.loadUrl("file:///android_asset/index.html"));
-        }
-
-        @JavascriptInterface
-        public String httpGet(String urlStr) {
+        public String httpRequest(String method, String urlStr, String headersJson, String body) {
             try {
-                HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
-                c.setRequestMethod("GET");
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(15000);
-                c.setRequestProperty("User-Agent", "Mozilla/5.0");
-                int code = c.getResponseCode();
+                HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+                conn.setRequestMethod(method);
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(20000);
+
+                if (headersJson != null && !headersJson.isEmpty()) {
+                    JSONObject h = new JSONObject(headersJson);
+                    Iterator<String> keys = h.keys();
+                    while (keys.hasNext()) {
+                        String k = keys.next();
+                        conn.setRequestProperty(k, h.getString(k));
+                    }
+                }
+
+                if (body != null && !body.isEmpty() && !method.equals("GET")) {
+                    conn.setDoOutput(true);
+                    if (conn.getRequestProperty("Content-Type") == null)
+                        conn.setRequestProperty("Content-Type", "application/json");
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(body.getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+
+                int code = conn.getResponseCode();
                 BufferedReader br = new BufferedReader(new InputStreamReader(
-                        code >= 400 ? c.getErrorStream() : c.getInputStream(), StandardCharsets.UTF_8));
+                        code >= 400 ? conn.getErrorStream() : conn.getInputStream(), StandardCharsets.UTF_8));
                 StringBuilder sb = new StringBuilder();
                 String line;
                 while ((line = br.readLine()) != null) sb.append(line);
                 br.close();
-                return sb.toString();
+
+                JSONObject res = new JSONObject();
+                res.put("status", code);
+                res.put("body", sb.toString());
+                return res.toString();
             } catch (Exception e) {
-                return "ERR:" + e.getMessage();
+                JSONObject res = new JSONObject();
+                try { res.put("status", 0); res.put("body", "ERR: " + e.getMessage()); } catch (Exception ignored) {}
+                return res.toString();
             }
         }
 
         @JavascriptInterface
-        public void extractToken() {
-            runOnUiThread(() -> wv.evaluateJavascript(
-                "(function(){ try { var t = localStorage.getItem('token'); if(!t) { if(window.AndroidBridge) AndroidBridge.onToken(''); return; } t = t.replace(/^\\\"|\\\"$/g,''); if(window.AndroidBridge) AndroidBridge.onToken(t); } catch(e){ if(window.AndroidBridge) AndroidBridge.onToken(''); } })();",
-                null));
+        public void startCaptcha(String siteKey, String rqdata) {
+            String html =
+                "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+                "<style>body{background:#0e0e0e;color:#ddd;font-family:monospace;padding:16px;text-align:center}" +
+                "h2{color:#38a8f5}.box{background:#fff;border-radius:12px;padding:16px;margin-top:16px}</style></head><body>" +
+                "<h2>Solve hCaptcha</h2><p>Complete the captcha below — token will return automatically.</p>" +
+                "<div class='box'><div class='h-captcha' data-sitekey='" + siteKey + "'" +
+                (rqdata != null && !rqdata.isEmpty() ? " data-rqdata='" + rqdata + "'" : "") +
+                " data-callback='onCaptcha'></div></div>" +
+                "<script src='https://js.hcaptcha.com/1/api.js' async defer></script>" +
+                "<script>function onCaptcha(token){ if(window.AndroidBridge) AndroidBridge.captchaSolved(token); }</script>" +
+                "</body></html>";
+
+            final String encoded = html.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "");
+            runOnUiThread(() -> wv.loadUrl("data:text/html;charset=utf-8," + android.net.Uri.encode(html)));
         }
 
         @JavascriptInterface
-        public void onToken(final String token) {
-            if (token == null || token.isEmpty()) {
-                runOnUiThread(() -> wv.evaluateJavascript(
-                    "(function(){ var el=document.getElementById('d_token'); if(el) el.value='NOT_FOUND — log in first'; })();", null));
-                return;
-            }
-            final String safe = token.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        public void captchaSolved(final String token) {
+            final String safe = token == null ? "" : token.replace("\\", "\\\\").replace("\"", "\\\"");
             runOnUiThread(() -> wv.evaluateJavascript(
-                "(function(){ var el=document.getElementById('d_token'); if(el) el.value=\"" + safe + "\"; " +
-                "var st=document.getElementById('dc_status'); if(st) st.textContent='TOKEN GRABBED: '+el.value.slice(0,28)+'...'; })();", null));
+                "(function(){ if(window.__onCaptchaToken) window.__onCaptchaToken(\"" + safe + "\"); })();", null));
+        }
+
+        @JavascriptInterface
+        public void backToApp() {
+            runOnUiThread(() -> wv.loadUrl("file:///android_asset/index.html"));
         }
     }
 }

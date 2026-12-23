@@ -31,49 +31,30 @@
 <h1>Discord EVS Gen</h1>
 
 <div class="tabs">
-  <div class="tab active" id="tab-mail" onclick="showTab('mail')">Temp Mail</div>
-  <div class="tab" id="tab-discord" onclick="showTab('discord')">Discord</div>
+  <div class="tab active" id="tab-gen" onclick="showTab('gen')">Gen</div>
   <div class="tab" id="tab-accounts" onclick="showTab('accounts')">Accounts</div>
 </div>
 
-<div class="panel active" id="panel-mail">
-  <button onclick="genMail()">Generate Temp Mail (1secmail)</button>
+<div class="panel active" id="panel-gen">
+  <button onclick="generateAll()">Generate Email + Identity</button>
   <div class="row">
-    <div><label>Email</label><input id="mail" readonly></div>
-    <div><label>Login</label><input id="mail_login" readonly></div>
+    <div><label>Email</label><input id="email"></div>
+    <div><label>Token</label><input id="token" placeholder="MTU..."></div>
   </div>
-  <label>Domain</label><input id="mail_domain" readonly>
-  <button onclick="copyMail()">Copy Email</button>
-  <button onclick="checkInbox()">Check Inbox for OTP / Link</button>
-  <div class="status" id="inbox">tap Generate to create temp mail.</div>
-</div>
+  <div class="row">
+    <div><label>Username</label><input id="username"></div>
+    <div><label>Password</label><input id="password"></div>
+  </div>
+  <div class="row">
+    <div><label>Month</label><input id="month" value="05"></div>
+    <div><label>Day</label><input id="day" value="15"></div>
+  </div>
+  <label>Year</label><input id="year" value="1998">
 
-<div class="panel" id="panel-discord">
-  <label>Email</label>
-  <div class="row">
-    <input id="d_email" readonly>
-    <button style="margin-top:0" onclick="copyField('d_email')">Copy</button>
-  </div>
-  <div class="row">
-    <div><label>Username</label><input id="d_username"></div>
-    <div><label>Password</label><input id="d_password"></div>
-  </div>
-  <div class="row">
-    <button style="margin-top:0" onclick="copyField('d_username')">Copy Username</button>
-    <button style="margin-top:0" onclick="copyField('d_password')">Copy Password</button>
-  </div>
-  <div class="row">
-    <div><label>Month</label><input id="d_month" placeholder="01-12"></div>
-    <div><label>Day</label><input id="d_day" placeholder="01-28"></div>
-  </div>
-  <label>Year</label><input id="d_year" placeholder="1995">
-  <label>Discord Token</label><textarea id="d_token" rows="2" placeholder="MTU..."></textarea>
-
-  <button onclick="genIdentity()">Auto-fill Random Identity</button>
-  <button onclick="openDiscordRegister()">Open Discord Register (fullscreen)</button>
-  <button onclick="extractToken()">Extract Token (after login)</button>
+  <button onclick="solveCaptcha()">Solve hCaptcha &amp; Register</button>
+  <button onclick="checkMail()">Check Inbox for Verify Link</button>
   <button onclick="saveAccount()">Save Account (email:pass:token)</button>
-  <div class="status" id="dc_status">ready.</div>
+  <div class="status" id="status">ready. tap Generate to start.</div>
 </div>
 
 <div class="panel" id="panel-accounts">
@@ -83,10 +64,11 @@
 </div>
 
 <script>
-let mail = { login: '', domain: '', email: '' };
+let curMail = { login:'', domain:'', email:'' };
+let pendingCaptcha = null;
 
 function showTab(t){
-  ['mail','discord','accounts'].forEach(x=>{
+  ['gen','accounts'].forEach(x=>{
     document.getElementById('panel-'+x).classList.toggle('active', x===t);
     document.getElementById('tab-'+x).classList.toggle('active', x===t);
   });
@@ -96,85 +78,111 @@ function showTab(t){
 function rand(n){ let s=''; const c='abcdefghijklmnopqrstuvwxyz0123456789';
   for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
 
-function genMail(){
-  const out = document.getElementById('inbox');
-  out.textContent = 'generating...';
+function bridge(method, url, headers, body) {
+  const r = JSON.parse(AndroidBridge.httpRequest(method, url, JSON.stringify(headers||{}), body||''));
+  return { status: r.status, text: r.body };
+}
+
+function generateAll(){
+  const st = document.getElementById('status');
+  st.textContent = 'generating email + identity...';
   const domains = ['1secmail.com','1secmail.org','1secmail.net','wwjmp.com','esiix.com','xojxe.com','yoggm.com'];
   const domain = domains[Math.floor(Math.random()*domains.length)];
   const login = rand(10);
   const email = login + '@' + domain;
-  mail = { login, domain, email };
-  document.getElementById('mail').value = email;
-  document.getElementById('mail_login').value = login;
-  document.getElementById('mail_domain').value = domain;
-  document.getElementById('d_email').value = email;
-  out.textContent = 'created: ' + email + '\nuse it on Discord register.';
+  curMail = { login, domain, email };
+
+  document.getElementById('email').value = email;
+  document.getElementById('username').value = 'u' + rand(9);
+  document.getElementById('password').value = rand(14) + '!A1';
+  document.getElementById('month').value = String(1 + Math.floor(Math.random()*12)).padStart(2,'0');
+  document.getElementById('day').value = String(1 + Math.floor(Math.random()*28)).padStart(2,'0');
+  document.getElementById('year').value = String(1990 + Math.floor(Math.random()*12));
+  st.textContent = 'ready:\n' + email + '\n\nTap "Solve hCaptcha & Register".';
 }
 
-function copyMail(){
-  AndroidBridge.copyText(mail.email);
-  document.getElementById('inbox').textContent = 'copied email: ' + mail.email;
+function solveCaptcha(){
+  pendingCaptcha = true;
+  AndroidBridge.startCaptcha('a9b5fb07-92ff-493f-86fa-24f0c6f5233', '');
+  document.getElementById('status').textContent = 'solve captcha on screen...';
 }
 
-function checkInbox(){
-  const out = document.getElementById('inbox');
-  if(!mail.login){ out.textContent = 'generate mail first'; return; }
-  out.textContent = 'checking inbox...';
-  const url = 'https://www.1secmail.com/api/v1/?action=getMessages&login=' + mail.login + '&domain=' + mail.domain;
-  const raw = AndroidBridge.httpGet(url);
-  if(!raw || raw.startsWith('ERR')){ out.textContent = 'http error: ' + raw; return; }
+window.__onCaptchaToken = async function(captchaToken){
+  if(!captchaToken) return;
+  const st = document.getElementById('status');
+  st.textContent = 'captcha solved — registering via Discord API...';
+  const email = document.getElementById('email').value.trim();
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value.trim();
+  const month = parseInt(document.getElementById('month').value, 10);
+  const day = parseInt(document.getElementById('day').value, 10);
+  const year = parseInt(document.getElementById('year').value, 10);
+
+  const payload = {
+    email, username, password,
+    date_of_birth: [year, month, day],
+    consent: true,
+    captcha_key: captchaToken,
+    gift_code_sku_id: null,
+    fingerprint: rand(32)
+  };
+
+  const r = bridge('POST', 'https://discord.com/api/v9/auth/register', {
+    'Content-Type': 'application/json',
+    'User-Agent': 'Mozilla/5.0'
+  }, JSON.stringify(payload));
+
+  if(r.status === 200 || r.status === 201){
+    try {
+      const d = JSON.parse(r.text);
+      if(d.token){
+        document.getElementById('token').value = d.token;
+        st.textContent = 'REGISTERED!\nToken grabbed automatically.\n\nCheck inbox to verify email if needed.';
+      } else {
+        st.textContent = 'registered, no token in response: ' + r.text.slice(0,200);
+      }
+    } catch(e){
+      st.textContent = 'registered, parse error: ' + r.text.slice(0,200);
+    }
+  } else {
+    st.textContent = 'register failed (' + r.status + '): ' + r.text.slice(0,300);
+  }
+  AndroidBridge.backToApp();
+};
+
+function checkMail(){
+  const st = document.getElementById('status');
+  if(!curMail.login){ st.textContent = 'generate first'; return; }
+  st.textContent = 'checking inbox...';
+  const url = 'https://www.1secmail.com/api/v1/?action=getMessages&login=' + curMail.login + '&domain=' + curMail.domain;
+  const raw = bridge('GET', url, {}, '');
+  if(!raw.text || raw.text.startsWith('ERR')){ st.textContent = 'http error: ' + raw.text; return; }
   try {
-    const msgs = JSON.parse(raw);
-    if(!msgs.length){ out.textContent = 'inbox empty — wait for discord mail.'; return; }
+    const msgs = JSON.parse(raw.text);
+    if(!msgs.length){ st.textContent = 'inbox empty'; return; }
     const m = msgs[0];
-    const detailUrl = 'https://www.1secmail.com/api/v1/?action=readMessage&login=' + mail.login + '&domain=' + mail.domain + '&id=' + m.id;
-    const detailRaw = AndroidBridge.httpGet(detailUrl);
-    const detail = JSON.parse(detailRaw);
+    const detailUrl = 'https://www.1secmail.com/api/v1/?action=readMessage&login=' + curMail.login + '&domain=' + curMail.domain + '&id=' + m.id;
+    const dRaw = bridge('GET', detailUrl, {}, '');
+    const detail = JSON.parse(dRaw.text);
     const body = (detail.textBody || '') + ' ' + (detail.htmlBody || '');
     const code = (body.match(/(\d{6})/) || [])[1];
     const link = (body.match(/https:\/\/click\.discord\.com\/[^\s"'<>]+/) || body.match(/https:\/\/discord\.com\/[^\s"'<>]+/) || [])[0];
-    if(code) out.textContent = 'OTP CODE: ' + code;
-    else if(link){ out.textContent = 'VERIFY LINK: ' + link + '\n(tap Copy Link below)'; }
-    else out.textContent = 'mail found but no code/link parsed:\n' + body.slice(0,200);
-  } catch(e) {
-    out.textContent = 'parse error: ' + e.message;
-  }
-}
-
-function copyField(id){
-  const v = document.getElementById(id).value.trim();
-  AndroidBridge.copyText(v);
-  document.getElementById('dc_status').textContent = 'copied: ' + v;
-}
-
-function genIdentity(){
-  document.getElementById('d_email').value = mail.email || document.getElementById('d_email').value;
-  document.getElementById('d_username').value = 'u' + rand(9);
-  document.getElementById('d_password').value = rand(14) + '!A1';
-  document.getElementById('d_month').value = String(1 + Math.floor(Math.random()*12)).padStart(2,'0');
-  document.getElementById('d_day').value = String(1 + Math.floor(Math.random()*28)).padStart(2,'0');
-  document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
-  document.getElementById('dc_status').textContent = 'identity generated — copy each field and paste into Discord.';
-}
-
-function openDiscordRegister(){
-  AndroidBridge.openUrl('https://discord.com/register');
-}
-
-function extractToken(){
-  AndroidBridge.extractToken();
+    if(code) st.textContent = 'OTP CODE: ' + code;
+    else if(link){ st.textContent = 'VERIFY LINK: ' + link; AndroidBridge.openUrl(link); }
+    else st.textContent = 'mail found:\n' + body.slice(0,200);
+  } catch(e) { st.textContent = 'parse error: ' + e.message; }
 }
 
 function saveAccount(){
-  const email = document.getElementById('d_email').value.trim();
-  const pass = document.getElementById('d_password').value.trim();
-  const token = document.getElementById('d_token').value.trim();
-  if(!email || !pass){ document.getElementById('dc_status').textContent = 'email/pass required'; return; }
+  const email = document.getElementById('email').value.trim();
+  const pass = document.getElementById('password').value.trim();
+  const token = document.getElementById('token').value.trim();
+  if(!email || !pass){ document.getElementById('status').textContent = 'email/pass required'; return; }
   const line = email + ':' + pass + ':' + (token || 'NO_TOKEN');
   const list = JSON.parse(localStorage.getItem('evs_accounts')||'[]');
   list.push({email, pass, token, line, created:new Date().toISOString()});
   localStorage.setItem('evs_accounts', JSON.stringify(list));
-  document.getElementById('dc_status').textContent = 'SAVED:\n' + line;
+  document.getElementById('status').textContent = 'SAVED:\n' + line;
   AndroidBridge.copyText(line);
 }
 
