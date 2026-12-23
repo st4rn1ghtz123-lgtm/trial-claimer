@@ -95,7 +95,15 @@ public class MainActivity extends Activity {
         public void openDiscordFilled(final String email, final String display, final String username,
                                       final String password, final String day, final String month, final String year) {
             String js = "(function(){" +
-                "function setVal(el,v){ if(!el) return; var proto = el.tagName==='TEXTAREA'?window.HTMLTextAreaElement.prototype:window.HTMLInputElement.prototype; var setter=Object.getOwnPropertyDescriptor(proto,'value').set; setter.call(el,v); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }" +
+                "function setVal(el,v){" +
+                "  if(!el) return;" +
+                "  try {" +
+                "    el.focus();" +
+                "    el.value = v;" +
+                "    el.dispatchEvent(new Event('input',{bubbles:true}));" +
+                "    el.dispatchEvent(new Event('change',{bubbles:true}));" +
+                "  } catch(e){}" +
+                "}" +
                 "function fill(){" +
                 "  var inputs = document.querySelectorAll('input');" +
                 "  var emailEl = document.querySelector('input[name=\"email\"]') || document.querySelector('input[type=\"email\"]') || inputs[0];" +
@@ -111,7 +119,7 @@ public class MainActivity extends Activity {
                 "  if(selects[1]){ selects[1].value = " + jsStr(month) + "; selects[1].dispatchEvent(new Event('change',{bubbles:true})); }" +
                 "  if(selects[2]){ selects[2].value = " + jsStr(year) + "; selects[2].dispatchEvent(new Event('change',{bubbles:true})); }" +
                 "}" +
-                "fill(); var n=0; var t=setInterval(function(){ fill(); n++; if(n>15) clearInterval(t); }, 500);" +
+                "fill(); var n=0; var t=setInterval(function(){ fill(); n++; if(n>20) clearInterval(t); }, 500);" +
                 "})();";
             pendingFill = js;
             runOnUiThread(() -> wv.loadUrl("https://discord.com/register"));
