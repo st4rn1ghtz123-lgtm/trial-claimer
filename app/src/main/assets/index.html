@@ -7,14 +7,14 @@
 <style>
   *{box-sizing:border-box}
   body{font-family:monospace;background:#f2faff;color:#0b2239;margin:0;padding:12px}
-  h1{font-size:18px;color:#0b2239;margin:0 0 8px}
+  h1{font-size:18px;margin:0 0 10px}
   .tabs{display:flex;gap:6px;margin-bottom:10px}
-  .tab{flex:1;padding:10px;text-align:center;background:#fff;border:1px solid #c8e4f8;
-       border-radius:8px;font-weight:bold;font-size:13px;color:#0b2239}
+  .tab{flex:1;padding:11px;text-align:center;background:#fff;border:1px solid #c8e4f8;
+       border-radius:8px;font-weight:bold;font-size:13px;color:#0b2239;cursor:pointer}
   .tab.active{background:#38a8f5;color:#fff;border-color:#38a8f5}
   .panel{display:none;background:#fff;border:1px solid #c8e4f8;border-radius:10px;padding:12px;margin-bottom:10px}
   .panel.active{display:block}
-  label{display:block;font-size:12px;color:#4a7a9c;margin-top:8px}
+  label{display:block;font-size:12px;color:#4a7a9c;margin-top:9px}
   input{width:100%;background:#f8fcff;color:#0b2239;border:1px solid #c8e4f8;
         padding:10px;font-family:monospace;font-size:14px;border-radius:6px;margin-top:4px}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -23,9 +23,9 @@
   button:disabled{background:#a0d4f5}
   .status{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:8px;padding:10px;
           font-size:12px;margin-top:10px;white-space:pre-wrap;word-break:break-all}
-  iframe{width:100%;height:420px;border:1px solid #c8e4f8;border-radius:8px;background:#fff}
-  .hidden{display:none}
   .ok{color:#16a34a}.fail{color:#dc2626}
+  a.btn{display:block;text-align:center;background:#38a8f5;color:#fff;text-decoration:none;
+        padding:13px;border-radius:8px;font-weight:bold;margin-top:10px;font-size:14px}
 </style>
 </head>
 <body>
@@ -36,20 +36,20 @@
   <div class="tab" id="tab-discord" onclick="showTab('discord')">Discord Register</div>
 </div>
 
-<!-- TEMP MAIL PANEL -->
+<!-- TEMP MAIL -->
 <div class="panel active" id="panel-mail">
-  <button onclick="loadTmail()">Generate Temp Mail</button>
+  <button onclick="genMail()">Generate Temp Mail (auto)</button>
   <div class="row">
-    <div><label>Email</label><input id="mail" readonly></div>
-    <div><label>Password</label><input id="mail_pass" readonly></div>
+    <div><label>Email</label><input id="mail"></div>
+    <div><label>Password</label><input id="mail_pass"></div>
   </div>
   <button onclick="copyMail()">Copy email:pass</button>
-  <div class="status" id="inbox">inbox waiting...</div>
+  <div class="status" id="inbox">no mail generated yet.</div>
 </div>
 
-<!-- DISCORD PANEL -->
+<!-- DISCORD -->
 <div class="panel" id="panel-discord">
-  <label>Email (auto-filled from temp mail)</label><input id="d_email">
+  <label>Email (from temp mail)</label><input id="d_email">
   <div class="row">
     <div><label>Username</label><input id="d_username"></div>
     <div><label>Password</label><input id="d_password"></div>
@@ -57,19 +57,19 @@
   <div class="row">
     <div><label>Month</label><input id="d_month" placeholder="01-12"></div>
     <div><label>Day</label><input id="d_day" placeholder="01-28"></div>
-    <div><label>Year</label><input id="d_year" placeholder="1995"></div>
   </div>
-  <button onclick="openDiscord()">Open Discord Register</button>
-  <div id="webview-wrap" class="hidden">
-    <iframe id="discord_frame" src="about:blank"></iframe>
-  </div>
-  <div class="status" id="dc_status">fill details, solve captcha in the frame, then verify from inbox.</div>
-  <button onclick="autoVerify()">Auto-Verify Email</button>
+  <label>Year</label><input id="d_year" placeholder="1995">
+
+  <button onclick="genIdentity()">Auto-fill Identity</button>
+  <a class="btn" href="https://discord.com/register">Open Discord Register (solve captcha)</a>
+  <button onclick="autoVerify()">Check Inbox for Code</button>
   <button onclick="saveAccount()">Save Account</button>
+  <div class="status" id="dc_status">ready.</div>
 </div>
 
 <script>
-let mailData = { email: "", pass: "" };
+const MAIL_API = 'https://api.mail.tm';
+let mailData = { email: '', pass: '', token: '', id: '' };
 
 function showTab(t){
   document.getElementById('panel-mail').classList.toggle('active', t==='mail');
@@ -78,25 +78,42 @@ function showTab(t){
   document.getElementById('tab-discord').classList.toggle('active', t==='discord');
 }
 
-// tmailgo runs inside an iframe via fetch — CORS blocks direct DOM, so we scrape via jsonp-like approach:
-// actually tmailgo's frontend exposes the mailbox as a page; inside android WebView with
-// allowFileAccess + universal access we can fetch the html and regex the address/password.
-async function loadTmail(){
+function rand(n){ let s=''; const c='abcdefghijklmnopqrstuvwxyz0123456789';
+  for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
+
+async function genMail(){
   const out = document.getElementById('inbox');
-  out.textContent = 'contacting tmailgo...';
+  out.textContent = 'generating...';
   try {
-    const r = await fetch('https://tmailgo.com/', { method: 'GET', redirect: 'follow' });
-    const html = await r.text();
-    const m = html.match(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/);
-    const p = html.match(/password[^<]*?([A-Za-z0-9!@#$%^&*]{8,32})/i);
-    mailData.email = m ? m[0] : '';
-    mailData.pass = p ? p[1] : '';
-    document.getElementById('mail').value = mailData.email;
-    document.getElementById('mail_pass').value = mailData.pass;
-    document.getElementById('d_email').value = mailData.email;
-    out.textContent = mailData.email ? 'mail ready: '+mailData.email : 'tmailgo layout changed — open temp mail tab manually';
+    // 1. get domains
+    const d = await fetch(MAIL_API + '/domains?page=1').then(r=>r.json());
+    const domain = d['hydra:member'][0].domain;
+
+    // 2. create account
+    const email = 'u' + rand(10) + '@' + domain;
+    const pass = rand(14) + '!A1';
+    const create = await fetch(MAIL_API + '/accounts', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ address: email, password: pass })
+    });
+    if (!create.ok) throw new Error('create failed ' + create.status);
+
+    // 3. login
+    const login = await fetch(MAIL_API + '/token', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ address: email, password: pass })
+    }).then(r=>r.json());
+
+    mailData = { email, pass, token: login.token, id: login.id };
+    document.getElementById('mail').value = email;
+    document.getElementById('mail_pass').value = pass;
+    document.getElementById('d_email').value = email;
+    out.textContent = 'mail ready: ' + email;
+    localStorage.setItem('last_mail', JSON.stringify(mailData));
   } catch(e) {
-    out.textContent = 'fetch blocked (CORS). open tmailgo manually in the Discord frame tab.';
+    out.textContent = 'error: ' + e.message;
   }
 }
 
@@ -105,46 +122,55 @@ function copyMail(){
   document.getElementById('inbox').textContent = 'copied: ' + mailData.email + ':' + mailData.pass;
 }
 
-function openDiscord(){
-  const f = document.getElementById('discord_frame');
-  document.getElementById('webview-wrap').classList.remove('hidden');
-  f.src = 'https://discord.com/register';
-  document.getElementById('dc_status').textContent = 'discord register loaded — fill the form + solve hCaptcha in the frame.';
+function genIdentity(){
+  document.getElementById('d_username').value = 'u' + rand(9);
+  document.getElementById('d_password').value = rand(14) + '!A1';
+  document.getElementById('d_month').value = String(1 + Math.floor(Math.random()*12)).padStart(2,'0');
+  document.getElementById('d_day').value = String(1 + Math.floor(Math.random()*28)).padStart(2,'0');
+  document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
 }
 
 async function autoVerify(){
   const out = document.getElementById('dc_status');
-  out.textContent = 'polling inbox for discord verification code...';
-  const email = document.getElementById('mail').value;
-  for (let i = 0; i < 30; i++) {
+  if (!mailData.token) { out.textContent = 'generate temp mail first'; return; }
+  out.textContent = 'polling mail.tm inbox...';
+  for (let i = 0; i < 40; i++) {
     try {
-      const r = await fetch('https://tmailgo.com/', { method:'GET' });
-      const html = await r.text();
-      const code = html.match(/(\\d{6})/);
-      if (code) {
-        out.textContent = 'found code: ' + code[1] + ' — enter it in the Discord frame.';
-        return;
+      const msgs = await fetch(MAIL_API + '/messages', {
+        headers: { Authorization: 'Bearer ' + mailData.token }
+      }).then(r=>r.json());
+      const list = msgs['hydra:member'] || [];
+      for (const m of list) {
+        if ((m.subject || '').toLowerCase().includes('discord') || (m.from && m.from.address.includes('discord'))) {
+          const full = await fetch(MAIL_API + '/messages/' + m.id, {
+            headers: { Authorization: 'Bearer ' + mailData.token }
+          }).then(r=>r.json());
+          const body = (full.text || '') + (full.html || []);
+          const code = (body.match(/(\d{6})/) || [])[1];
+          const link = (body.match(/https:\/\/discord\.com\/[^\s"'<>]+/) || [])[0];
+          if (code) { out.textContent = 'CODE: ' + code; return; }
+          if (link) { out.textContent = 'LINK: ' + link; return; }
+        }
       }
     } catch(e) {}
-    await new Promise(r => setTimeout(r, 3000));
-    out.textContent = 'polling... ' + (i+1) + '/30';
+    await new Promise(r=>setTimeout(r, 3000));
+    out.textContent = 'polling... ' + (i+1) + '/40';
   }
-  out.textContent = 'no code yet — check manually';
+  out.textContent = 'no code yet — check inbox manually';
 }
 
-async function saveAccount(){
+function saveAccount(){
   const acc = {
     email: document.getElementById('d_email').value,
     username: document.getElementById('d_username').value,
     password: document.getElementById('d_password').value,
     mail_pass: document.getElementById('mail_pass').value,
-    created: new Date().toISOString(),
+    created: new Date().toISOString()
   };
-  document.getElementById('dc_status').textContent = 'saved:\n' + JSON.stringify(acc, null, 2);
-  // store in localStorage so he can copy it later
   const list = JSON.parse(localStorage.getItem('accounts') || '[]');
   list.push(acc);
   localStorage.setItem('accounts', JSON.stringify(list));
+  document.getElementById('dc_status').textContent = 'saved (' + list.length + ' total):\n' + JSON.stringify(acc, null, 2);
 }
 </script>
 </body>
