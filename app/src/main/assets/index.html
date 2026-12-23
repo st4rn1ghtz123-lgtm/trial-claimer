@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trial Claimer</title>
+<style>
+body{font-family:monospace;background:#0e0e0e;color:#ddd;padding:14px;margin:0}
+label{display:block;font-size:12px;color:#aaa;margin-top:10px}
+input,textarea{width:100%;background:#161616;color:#eee;border:1px solid #333;
+  padding:10px;font-family:monospace;font-size:14px;border-radius:6px;margin-top:4px;box-sizing:border-box}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{width:100%;background:#ff4d4d;color:#fff;border:0;padding:14px;
+  font-weight:bold;border-radius:8px;margin-top:16px;font-size:15px}
+pre{background:#111;border:1px solid #222;padding:12px;border-radius:6px;
+  font-size:12px;white-space:pre-wrap;word-break:break-all;margin-top:14px;min-height:60px}
+</style>
+</head>
+<body>
+<label>Discord Token</label>
+<textarea id="token" rows="3"></textarea>
+<div class="row">
+  <div><label>Card Number</label><input id="number"></div>
+  <div><label>Name</label><input id="name"></div>
+</div>
+<div class="row">
+  <div><label>Exp Month</label><input id="exp_month"></div>
+  <div><label>Exp Year</label><input id="exp_year"></div>
+</div>
+<div class="row">
+  <div><label>CVC</label><input id="cvc"></div>
+  <div><label>Country</label><input id="country" value="US"></div>
+</div>
+<label>Address</label><input id="address">
+<div class="row">
+  <div><label>City</label><input id="city"></div>
+  <div><label>State</label><input id="state" value="CA"></div>
+</div>
+<label>ZIP</label><input id="zip">
+<button onclick="claim()">Claim Trial</button>
+<pre id="out">ready.</pre>
+<script>
+async function claim(){
+  const g = id => document.getElementById(id).value.trim();
+  const token = g('token');
+  const out = document.getElementById('out');
+  if(!token){ out.textContent='missing token'; return; }
+  out.textContent='claiming...';
+
+  const API='https://discord.com/api/v9';
+  const h={
+    'Authorization':token,
+    'Content-Type':'application/json',
+    'X-Super-Properties':'eyJvcyI6IldpbmRvd3MiLCJicm93c2VyIjoiQ2hyb21lIn0='
+  };
+
+  let r = await fetch(`${API}/users/@me`,{headers:h});
+  if(!r.ok){ out.textContent='auth failed: '+await r.text(); return; }
+
+  r = await fetch(`${API}/billing/payment-sources`,{
+    method:'POST',headers:h,
+    body:JSON.stringify({
+      type:1,
+      billing_address:{
+        name:g('name'),line_1:g('address'),city:g('city'),
+        state:g('state'),postal_code:g('zip'),country:g('country')
+      },
+      card:{
+        number:g('number').replace(/\s/g,''),
+        exp_month:parseInt(g('exp_month')),
+        exp_year:parseInt(g('exp_year')),
+        cvc:g('cvc')
+      }
+    })
+  });
+  if(!r.ok){ out.textContent='card failed: '+await r.text(); return; }
+  const src = await r.json();
+
+  r = await fetch(`${API}/billing/subscriptions`,{
+    method:'POST',headers:h,
+    body:JSON.stringify({
+      payment_source_id:src.id,
+      plan_id:'978380684370378762',
+      trial:true
+    })
+  });
+  if(!r.ok){ out.textContent='claim failed: '+await r.text(); return; }
+  out.textContent='TRIAL CLAIMED\n'+JSON.stringify(await r.json(),null,2);
+}
+</script>
+</body>
+</html>
