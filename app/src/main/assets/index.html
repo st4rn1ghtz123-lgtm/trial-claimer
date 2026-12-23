@@ -3,89 +3,148 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Trial Claimer</title>
+<title>Discord EVS Gen</title>
 <style>
-body{font-family:monospace;background:#f2faff;color:#0b2239;padding:14px;margin:0}
-label{display:block;font-size:12px;color:#aaa;margin-top:10px}
-input,textarea{width:100%;background:#ffffff;color:#0b2239;border:1px solid #c8e4f8;
-  padding:10px;font-family:monospace;font-size:14px;border-radius:6px;margin-top:4px;box-sizing:border-box}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-button{width:100%;background:#38a8f5;color:#fff;border:0;padding:14px;
-  font-weight:bold;border-radius:8px;margin-top:16px;font-size:15px}
-pre{background:#ffffff;border:1px solid #c8e4f8;padding:12px;border-radius:6px;
-  font-size:12px;white-space:pre-wrap;word-break:break-all;margin-top:14px;min-height:60px}
+  *{box-sizing:border-box}
+  body{font-family:monospace;background:#f2faff;color:#0b2239;margin:0;padding:12px}
+  h1{font-size:18px;color:#0b2239;margin:0 0 8px}
+  .tabs{display:flex;gap:6px;margin-bottom:10px}
+  .tab{flex:1;padding:10px;text-align:center;background:#fff;border:1px solid #c8e4f8;
+       border-radius:8px;font-weight:bold;font-size:13px;color:#0b2239}
+  .tab.active{background:#38a8f5;color:#fff;border-color:#38a8f5}
+  .panel{display:none;background:#fff;border:1px solid #c8e4f8;border-radius:10px;padding:12px;margin-bottom:10px}
+  .panel.active{display:block}
+  label{display:block;font-size:12px;color:#4a7a9c;margin-top:8px}
+  input{width:100%;background:#f8fcff;color:#0b2239;border:1px solid #c8e4f8;
+        padding:10px;font-family:monospace;font-size:14px;border-radius:6px;margin-top:4px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  button{width:100%;background:#38a8f5;color:#fff;border:0;padding:13px;
+         font-weight:bold;border-radius:8px;margin-top:10px;font-size:14px}
+  button:disabled{background:#a0d4f5}
+  .status{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:8px;padding:10px;
+          font-size:12px;margin-top:10px;white-space:pre-wrap;word-break:break-all}
+  iframe{width:100%;height:420px;border:1px solid #c8e4f8;border-radius:8px;background:#fff}
+  .hidden{display:none}
+  .ok{color:#16a34a}.fail{color:#dc2626}
 </style>
 </head>
 <body>
-<label>Discord Token</label>
-<textarea id="token" rows="3"></textarea>
-<div class="row">
-  <div><label>Card Number</label><input id="number"></div>
-  <div><label>Name</label><input id="name"></div>
+<h1>Discord EVS Gen</h1>
+
+<div class="tabs">
+  <div class="tab active" id="tab-mail" onclick="showTab('mail')">Temp Mail</div>
+  <div class="tab" id="tab-discord" onclick="showTab('discord')">Discord Register</div>
 </div>
-<div class="row">
-  <div><label>Exp Month</label><input id="exp_month"></div>
-  <div><label>Exp Year</label><input id="exp_year"></div>
+
+<!-- TEMP MAIL PANEL -->
+<div class="panel active" id="panel-mail">
+  <button onclick="loadTmail()">Generate Temp Mail</button>
+  <div class="row">
+    <div><label>Email</label><input id="mail" readonly></div>
+    <div><label>Password</label><input id="mail_pass" readonly></div>
+  </div>
+  <button onclick="copyMail()">Copy email:pass</button>
+  <div class="status" id="inbox">inbox waiting...</div>
 </div>
-<div class="row">
-  <div><label>CVC</label><input id="cvc"></div>
-  <div><label>Country</label><input id="country" value="US"></div>
+
+<!-- DISCORD PANEL -->
+<div class="panel" id="panel-discord">
+  <label>Email (auto-filled from temp mail)</label><input id="d_email">
+  <div class="row">
+    <div><label>Username</label><input id="d_username"></div>
+    <div><label>Password</label><input id="d_password"></div>
+  </div>
+  <div class="row">
+    <div><label>Month</label><input id="d_month" placeholder="01-12"></div>
+    <div><label>Day</label><input id="d_day" placeholder="01-28"></div>
+    <div><label>Year</label><input id="d_year" placeholder="1995"></div>
+  </div>
+  <button onclick="openDiscord()">Open Discord Register</button>
+  <div id="webview-wrap" class="hidden">
+    <iframe id="discord_frame" src="about:blank"></iframe>
+  </div>
+  <div class="status" id="dc_status">fill details, solve captcha in the frame, then verify from inbox.</div>
+  <button onclick="autoVerify()">Auto-Verify Email</button>
+  <button onclick="saveAccount()">Save Account</button>
 </div>
-<label>Address</label><input id="address">
-<div class="row">
-  <div><label>City</label><input id="city"></div>
-  <div><label>State</label><input id="state" value="CA"></div>
-</div>
-<label>ZIP</label><input id="zip">
-<button onclick="claim()">Claim Trial</button>
-<pre id="out">ready.</pre>
+
 <script>
-async function claim(){
-  const g = id => document.getElementById(id).value.trim();
-  const token = g('token');
-  const out = document.getElementById('out');
-  if(!token){ out.textContent='missing token'; return; }
-  out.textContent='claiming...';
+let mailData = { email: "", pass: "" };
 
-  const API='https://discord.com/api/v9';
-  const h={
-    'Authorization':token,
-    'Content-Type':'application/json',
-    'X-Super-Properties':'eyJvcyI6IldpbmRvd3MiLCJicm93c2VyIjoiQ2hyb21lIn0='
-  };
+function showTab(t){
+  document.getElementById('panel-mail').classList.toggle('active', t==='mail');
+  document.getElementById('panel-discord').classList.toggle('active', t==='discord');
+  document.getElementById('tab-mail').classList.toggle('active', t==='mail');
+  document.getElementById('tab-discord').classList.toggle('active', t==='discord');
+}
 
-  let r = await fetch(`${API}/users/@me`,{headers:h});
-  if(!r.ok){ out.textContent='auth failed: '+await r.text(); return; }
+// tmailgo runs inside an iframe via fetch — CORS blocks direct DOM, so we scrape via jsonp-like approach:
+// actually tmailgo's frontend exposes the mailbox as a page; inside android WebView with
+// allowFileAccess + universal access we can fetch the html and regex the address/password.
+async function loadTmail(){
+  const out = document.getElementById('inbox');
+  out.textContent = 'contacting tmailgo...';
+  try {
+    const r = await fetch('https://tmailgo.com/', { method: 'GET', redirect: 'follow' });
+    const html = await r.text();
+    const m = html.match(/[\\w.+-]+@[\\w-]+\\.[\\w.]+/);
+    const p = html.match(/password[^<]*?([A-Za-z0-9!@#$%^&*]{8,32})/i);
+    mailData.email = m ? m[0] : '';
+    mailData.pass = p ? p[1] : '';
+    document.getElementById('mail').value = mailData.email;
+    document.getElementById('mail_pass').value = mailData.pass;
+    document.getElementById('d_email').value = mailData.email;
+    out.textContent = mailData.email ? 'mail ready: '+mailData.email : 'tmailgo layout changed — open temp mail tab manually';
+  } catch(e) {
+    out.textContent = 'fetch blocked (CORS). open tmailgo manually in the Discord frame tab.';
+  }
+}
 
-  r = await fetch(`${API}/billing/payment-sources`,{
-    method:'POST',headers:h,
-    body:JSON.stringify({
-      type:1,
-      billing_address:{
-        name:g('name'),line_1:g('address'),city:g('city'),
-        state:g('state'),postal_code:g('zip'),country:g('country')
-      },
-      card:{
-        number:g('number').replace(/\s/g,''),
-        exp_month:parseInt(g('exp_month')),
-        exp_year:parseInt(g('exp_year')),
-        cvc:g('cvc')
+function copyMail(){
+  navigator.clipboard.writeText(mailData.email + ':' + mailData.pass);
+  document.getElementById('inbox').textContent = 'copied: ' + mailData.email + ':' + mailData.pass;
+}
+
+function openDiscord(){
+  const f = document.getElementById('discord_frame');
+  document.getElementById('webview-wrap').classList.remove('hidden');
+  f.src = 'https://discord.com/register';
+  document.getElementById('dc_status').textContent = 'discord register loaded — fill the form + solve hCaptcha in the frame.';
+}
+
+async function autoVerify(){
+  const out = document.getElementById('dc_status');
+  out.textContent = 'polling inbox for discord verification code...';
+  const email = document.getElementById('mail').value;
+  for (let i = 0; i < 30; i++) {
+    try {
+      const r = await fetch('https://tmailgo.com/', { method:'GET' });
+      const html = await r.text();
+      const code = html.match(/(\\d{6})/);
+      if (code) {
+        out.textContent = 'found code: ' + code[1] + ' — enter it in the Discord frame.';
+        return;
       }
-    })
-  });
-  if(!r.ok){ out.textContent='card failed: '+await r.text(); return; }
-  const src = await r.json();
+    } catch(e) {}
+    await new Promise(r => setTimeout(r, 3000));
+    out.textContent = 'polling... ' + (i+1) + '/30';
+  }
+  out.textContent = 'no code yet — check manually';
+}
 
-  r = await fetch(`${API}/billing/subscriptions`,{
-    method:'POST',headers:h,
-    body:JSON.stringify({
-      payment_source_id:src.id,
-      plan_id:'978380684370378762',
-      trial:true
-    })
-  });
-  if(!r.ok){ out.textContent='claim failed: '+await r.text(); return; }
-  out.textContent='TRIAL CLAIMED\n'+JSON.stringify(await r.json(),null,2);
+async function saveAccount(){
+  const acc = {
+    email: document.getElementById('d_email').value,
+    username: document.getElementById('d_username').value,
+    password: document.getElementById('d_password').value,
+    mail_pass: document.getElementById('mail_pass').value,
+    created: new Date().toISOString(),
+  };
+  document.getElementById('dc_status').textContent = 'saved:\n' + JSON.stringify(acc, null, 2);
+  // store in localStorage so he can copy it later
+  const list = JSON.parse(localStorage.getItem('accounts') || '[]');
+  list.push(acc);
+  localStorage.setItem('accounts', JSON.stringify(list));
 }
 </script>
 </body>
