@@ -21,6 +21,9 @@ jobs:
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
           cmdline-tools-version: 11076708
       - name: Build APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           gradle wrapper --gradle-version 8.5
