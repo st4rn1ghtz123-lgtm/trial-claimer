@@ -36,19 +36,14 @@
   <div class="tab" id="tab-accounts" onclick="showTab('accounts')">Accounts</div>
 </div>
 
-<!-- TEMP MAIL -->
 <div class="panel active" id="panel-mail">
-  <button onclick="genMail()">Generate Temp Mail (auto)</button>
-  <button onclick="openTmailWeb()">Open tmailgo.com in Browser</button>
-  <div class="row">
-    <div><label>Email</label><input id="mail"></div>
-    <div><label>Password</label><input id="mail_pass"></div>
-  </div>
+  <label>Email</label><input id="mail" placeholder="name@domain.com">
+  <label>Mail Password</label><input id="mail_pass" placeholder="inbox password">
+  <button onclick="loginMail()">Login Mail &amp; Poll for OTP</button>
   <button onclick="copyMail()">Copy email:pass</button>
-  <div class="status" id="inbox">ready.</div>
+  <div class="status" id="inbox">paste your temp mail email + pass, then login.</div>
 </div>
 
-<!-- DISCORD -->
 <div class="panel" id="panel-discord">
   <label>Email</label><input id="d_email">
   <div class="row">
@@ -60,16 +55,16 @@
     <div><label>Day</label><input id="d_day" placeholder="01-28"></div>
   </div>
   <label>Year</label><input id="d_year" placeholder="1995">
-  <label>Discord Token (paste after login/verify)</label><textarea id="d_token" rows="2" placeholder="MTU..."></textarea>
+  <label>Discord Token</label><textarea id="d_token" rows="2" placeholder="MTU..."></textarea>
 
   <button onclick="genIdentity()">Auto-fill Random Identity</button>
-  <button onclick="openDiscordWeb()">Open Discord Register in Browser (solve captcha)</button>
-  <button onclick="pollInbox()">Check Inbox for Code/Link</button>
+  <button onclick="openDiscordInApp()">Open Discord Register (in app)</button>
+  <button onclick="openDiscordLogin()">Open Discord Login (in app)</button>
+  <button onclick="pollInbox()">Check Mail for OTP / Link</button>
   <button onclick="saveAccount()">Save Account (email:pass:token)</button>
   <div class="status" id="dc_status">ready.</div>
 </div>
 
-<!-- ACCOUNTS -->
 <div class="panel" id="panel-accounts">
   <div class="status" id="acc_count">0 accounts saved</div>
   <div id="acc_list"></div>
@@ -77,7 +72,6 @@
 </div>
 
 <script>
-const MT = 'https://api.mail.tm';
 let mailData = { email:'', pass:'', token:'', id:'' };
 
 function showTab(t){
@@ -88,55 +82,41 @@ function showTab(t){
   if(t==='accounts') renderAccounts();
 }
 
-function bridgeHttp(method, url, body='', auth='') {
-  const h = {'Accept':'application/json'};
-  if(auth) h['Authorization'] = 'Bearer ' + auth;
-  if(window.AndroidBridge) {
-    const r = JSON.parse(AndroidBridge.httpRequest(method, url, JSON.stringify(h), body));
-    return { status: r.status, text: r.body };
-  }
-  return fetch(url, {method, headers:h, body: body||undefined})
-    .then(async r => ({status:r.status, text: await r.text()}));
-}
-
-async function genMail(){
-  const out = document.getElementById('inbox');
-  out.textContent = 'generating...';
-  try {
-    const dr = await bridgeHttp('GET', MT+'/domains?page=1');
-    let dom;
-    try { dom = JSON.parse(dr.text); } catch(e){ throw new Error('domains http '+dr.status+': '+dr.text.slice(0,120)); }
-    const arr = dom['hydra:member'] || dom['hydra:collection'] || [];
-    if(!arr.length) throw new Error('domains empty http '+dr.status+': '+dr.text.slice(0,120));
-    const domain = arr[0].domain || (arr[0]['@id']||'').split('/').pop();
-    const email = 'u' + rand(10) + '@' + domain;
-    const pass = rand(14) + '!A1';
-
-    const cr = await bridgeHttp('POST', MT+'/accounts', JSON.stringify({address:email,password:pass}));
-    if (cr.status !== 201 && cr.status !== 200) throw new Error('create '+cr.status+' '+cr.text);
-
-    const lg = JSON.parse((await bridgeHttp('POST', MT+'/token', JSON.stringify({address:email,password:pass}))).text);
-
-    mailData = {email, pass, token: lg.token, id: lg.id};
-    document.getElementById('mail').value = email;
-    document.getElementById('mail_pass').value = pass;
-    document.getElementById('d_email').value = email;
-    out.textContent = 'mail ready: ' + email;
-  } catch(e) {
-    out.textContent = 'error: ' + e.message;
-  }
-}
-
-function openTmailWeb(){ if(window.AndroidBridge) AndroidBridge.openTmail(); }
-
-function copyMail(){
-  const txt = mailData.email + ':' + mailData.pass;
-  if(window.AndroidBridge) AndroidBridge.copyText(txt); else navigator.clipboard.writeText(txt);
-  document.getElementById('inbox').textContent = 'copied: ' + txt;
+function bridge(method, url, headers, body) {
+  const r = JSON.parse(AndroidBridge.httpRequest(method, url, JSON.stringify(headers||{}), body||''));
+  return { status: r.status, text: r.body };
 }
 
 function rand(n){ let s=''; const c='abcdefghijklmnopqrstuvwxyz0123456789';
   for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
+
+function loginMail(){
+  const out = document.getElementById('inbox');
+  const email = document.getElementById('mail').value.trim();
+  const pass = document.getElementById('mail_pass').value.trim();
+  if(!email || !pass){ out.textContent = 'email and password required'; return; }
+  out.textContent = 'logging in to mail.tm...';
+  try {
+    const lg = bridge('POST', 'https://api.mail.tm/token', {'Accept':'application/json'}, JSON.stringify({address:email, password:pass}));
+    if(lg.status !== 200){
+      out.textContent = 'login failed ('+lg.status+'): '+lg.text.slice(0,200);
+      return;
+    }
+    const d = JSON.parse(lg.text);
+    mailData = { email, pass, token: d.token, id: d.id };
+    document.getElementById('d_email').value = email;
+    out.textContent = 'logged in: '+email+'\npolling for OTP...';
+    pollInbox();
+  } catch(e) {
+    out.textContent = 'error: '+e.message;
+  }
+}
+
+function copyMail(){
+  const txt = mailData.email + ':' + mailData.pass;
+  AndroidBridge.copyText(txt);
+  document.getElementById('inbox').textContent = 'copied: '+txt;
+}
 
 function genIdentity(){
   document.getElementById('d_email').value = document.getElementById('mail').value.trim();
@@ -147,50 +127,50 @@ function genIdentity(){
   document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
 }
 
-function openDiscordWeb(){
-  // navigate the main webview to discord register (top-level, bypasses frame-ancestors)
-  if(window.AndroidBridge) AndroidBridge.openDiscordInApp();
-  else location.href = 'https://discord.com/register';
-}
+function openDiscordInApp(){ AndroidBridge.openDiscordInApp(); }
+function openDiscordLogin(){ AndroidBridge.openDiscordLogin(); }
 
-async function pollInbox(){
+function pollInbox(){
   const out = document.getElementById('dc_status');
-  if(!mailData.token){ out.textContent='generate temp mail first'; return; }
-  out.textContent='polling inbox...';
-  for(let i=0;i<40;i++){
-    try{
-      const r = await bridgeHttp('GET', MT+'/messages', '');
-      // mail.tm needs auth header — use custom call
-      const msgs = JSON.parse((await bridgeHttp('GET', MT+'/messages', '', mailData.token)).text);
-      const list = msgs['hydra:member'] || [];
-      for(const m of list){
-        if((m.subject||'').toLowerCase().includes('discord') || (m.from&&m.from.address.includes('discord'))){
-          const full = JSON.parse((await bridgeHttp('GET', MT+'/messages/'+m.id, '', mailData.token)).text);
+  if(!mailData.token){ out.textContent = 'login mail first'; return; }
+  out.textContent = 'polling inbox...';
+  let i = 0;
+  const tick = () => {
+    i++;
+    const r = bridge('GET', 'https://api.mail.tm/messages',
+      {'Accept':'application/json','Authorization':'Bearer '+mailData.token});
+    if(r.status === 200){
+      try {
+        const msgs = JSON.parse(r.text);
+        const list = msgs['hydra:member'] || [];
+        for(const m of list){
+          const full = JSON.parse(bridge('GET', 'https://api.mail.tm/messages/'+m.id,
+            {'Accept':'application/json','Authorization':'Bearer '+mailData.token}).text);
           const body = (full.text||'') + (Array.isArray(full.html)?full.html.join(''):(full.html||''));
           const code = (body.match(/(\d{6})/)||[])[1];
           const link = (body.match(/https:\/\/discord\.com\/[^\s"'<>]+/)||[])[0];
-          if(code){ out.textContent='CODE: '+code; return; }
-          if(link){ out.textContent='LINK: '+link; return; }
+          if(code){ out.textContent = 'OTP CODE: '+code; return; }
+          if(link){ out.textContent = 'VERIFY LINK: '+link; return; }
         }
-      }
-    }catch(e){}
-    await new Promise(r=>setTimeout(r,3000));
-    out.textContent='polling... '+(i+1)+'/40';
-  }
-  out.textContent='no code yet';
+      } catch(e){}
+    }
+    if(i < 40) setTimeout(tick, 3000);
+    else out.textContent = 'no code yet';
+  };
+  tick();
 }
 
 function saveAccount(){
   const email = document.getElementById('d_email').value.trim();
   const pass = document.getElementById('d_password').value.trim();
   const token = document.getElementById('d_token').value.trim();
-  if(!email || !pass){ document.getElementById('dc_status').textContent='email/pass required'; return; }
+  if(!email || !pass){ document.getElementById('dc_status').textContent = 'email/pass required'; return; }
   const line = email + ':' + pass + ':' + (token || 'NO_TOKEN');
   const list = JSON.parse(localStorage.getItem('evs_accounts')||'[]');
   list.push({email, pass, token, line, username:document.getElementById('d_username').value.trim(), created:new Date().toISOString()});
   localStorage.setItem('evs_accounts', JSON.stringify(list));
   document.getElementById('dc_status').textContent = 'SAVED:\n' + line;
-  if(window.AndroidBridge) AndroidBridge.copyText(line);
+  AndroidBridge.copyText(line);
 }
 
 function renderAccounts(){
@@ -199,9 +179,7 @@ function renderAccounts(){
   const wrap = document.getElementById('acc_list'); wrap.innerHTML='';
   list.slice().reverse().forEach(a=>{
     const d = document.createElement('div'); d.className='acc-item'; d.textContent = a.line;
-    const b = document.createElement('button'); b.textContent='Copy'; b.onclick=()=>{
-      if(window.AndroidBridge) AndroidBridge.copyText(a.line);
-    };
+    const b = document.createElement('button'); b.textContent='Copy'; b.onclick=()=>AndroidBridge.copyText(a.line);
     d.appendChild(b); wrap.appendChild(d);
   });
 }
