@@ -28,6 +28,47 @@
 </style>
 </head>
 <body>
+<!-- LOGIN SCREEN -->
+<div id="lockScreen" style="position:fixed;inset:0;background:#fff;z-index:9999;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:inherit">
+  <div style="width:72px;height:72px;border-radius:20px;background:#f2faff;border:1px solid #d4ecff;
+    display:flex;align-items:center;justify-content:center;margin-bottom:16px;box-shadow:0 8px 24px rgba(56,168,245,.2)">
+    <svg viewBox="0 0 108 108" width="44" height="44">
+      <g stroke="#38a8f5" stroke-width="9" stroke-linecap="round">
+        <line x1="54" y1="26" x2="54" y2="82"/>
+        <line x1="26" y1="54" x2="82" y2="54"/>
+        <line x1="34" y1="34" x2="74" y2="74"/>
+        <line x1="74" y1="34" x2="34" y2="74"/>
+      </g>
+    </svg>
+  </div>
+  <h2 style="margin:0;font-size:20px;color:#0b2239;letter-spacing:1px">SV WALLET</h2>
+  <p style="margin:6px 0 18px;font-size:12px;color:#5c8fb3">Private • Self-Custody • Local</p>
+
+  <input id="pinInput" type="password" inputmode="numeric" maxlength="6"
+    placeholder="PIN (000000)" style="width:240px;text-align:center;font-size:20px;padding:14px;
+    letter-spacing:8px;border:1px solid #c8e4f8;border-radius:12px;background:#f8fcff;color:#0b2239">
+  <button onclick="tryUnlock()" style="width:240px;margin-top:12px;padding:14px;border:0;
+    border-radius:12px;background:linear-gradient(135deg,#38a8f5,#6ec6ff);color:#fff;
+    font-weight:800;font-size:14px">Unlock with PIN</button>
+
+  <div style="width:240px;display:flex;align-items:center;gap:10px;margin:18px 0">
+    <div style="flex:1;height:1px;background:#d4ecff"></div>
+    <span style="font-size:11px;color:#8bb6d6">OR</span>
+    <div style="flex:1;height:1px;background:#d4ecff"></div>
+  </div>
+
+  <button onclick="googleLogin()" style="width:240px;padding:13px;border:1px solid #c8e4f8;
+    border-radius:12px;background:#fff;color:#0b2239;font-weight:700;font-size:13px;cursor:pointer">
+    Continue with Google
+  </button>
+  <button onclick="guestLogin()" style="width:240px;margin-top:10px;padding:13px;border:1px solid #c8e4f8;
+    border-radius:12px;background:#f8fcff;color:#1f78b4;font-weight:700;font-size:13px;cursor:pointer">
+    Continue as Guest
+  </button>
+  <p id="pinErr" style="color:#dc2626;font-size:12px;margin-top:10px"></p>
+</div>
+
 <h1>Discord EVS Gen</h1>
 
 <div class="tabs">
@@ -197,6 +238,29 @@ function renderAccounts(){
   });
 }
 function clearAccounts(){ localStorage.removeItem('evs_accounts'); renderAccounts(); }
+</script>
+
+<script>
+function tryUnlock(){
+  const pin = document.getElementById('pinInput').value.trim();
+  const err = document.getElementById('pinErr');
+  if(pin === '000000'){
+    localStorage.setItem('sv_session', 'pin');
+    document.getElementById('lockScreen').style.display = 'none';
+    err.textContent = '';
+  } else {
+    err.textContent = 'wrong PIN';
+  }
+}
+function guestLogin(){
+  localStorage.setItem('sv_session', 'guest');
+  document.getElementById('lockScreen').style.display = 'none';
+}
+function googleLogin(){
+  // Local-only app: no backend OAuth client ID configured.
+  // Shows a clear message instead of faking a login.
+  alert('Google sign-in needs a real OAuth client ID + backend. Use Continue as Guest or PIN 000000.');
+}
 </script>
 </body>
 </html>
