@@ -1,266 +1,62 @@
-<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
+<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Discord EVS Gen</title>
-<style>
-  *{box-sizing:border-box}
-  body{font-family:monospace;background:#f2faff;color:#0b2239;margin:0;padding:12px}
-  h1{font-size:18px;margin:0 0 10px}
-  .tabs{display:flex;gap:6px;margin-bottom:10px}
-  .tab{flex:1;padding:11px;text-align:center;background:#fff;border:1px solid #c8e4f8;
-       border-radius:8px;font-weight:bold;font-size:13px;cursor:pointer}
-  .tab.active{background:#38a8f5;color:#fff;border-color:#38a8f5}
-  .panel{display:none;background:#fff;border:1px solid #c8e4f8;border-radius:10px;padding:12px;margin-bottom:12px}
-  .panel.active{display:block}
-  label{display:block;font-size:12px;color:#4a7a9c;margin-top:9px}
-  input,textarea{width:100%;background:#f8fcff;color:#0b2239;border:1px solid #c8e4f8;
-        padding:10px;font-family:monospace;font-size:14px;border-radius:6px;margin-top:4px}
-  .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  button{width:100%;background:#38a8f5;color:#fff;border:0;padding:13px;
-         font-weight:bold;border-radius:8px;margin-top:10px;font-size:14px;cursor:pointer}
-  .status{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:8px;padding:10px;
-          font-size:12px;margin-top:10px;white-space:pre-wrap;word-break:break-all}
-  .acc-item{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:8px;padding:10px;
-            margin-top:8px;font-size:12px;word-break:break-all}
-  .acc-item button{padding:8px;margin-top:6px;font-size:12px}
-</style>
-</head>
-<body>
-<!-- LOGIN SCREEN -->
-<div id="lockScreen" style="position:fixed;inset:0;background:#fff;z-index:9999;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;font-family:inherit">
-  <div style="width:72px;height:72px;border-radius:20px;background:#f2faff;border:1px solid #d4ecff;
-    display:flex;align-items:center;justify-content:center;margin-bottom:16px;box-shadow:0 8px 24px rgba(56,168,245,.2)">
-    <svg viewBox="0 0 108 108" width="44" height="44">
-      <g stroke="#38a8f5" stroke-width="9" stroke-linecap="round">
-        <line x1="54" y1="26" x2="54" y2="82"/>
-        <line x1="26" y1="54" x2="82" y2="54"/>
-        <line x1="34" y1="34" x2="74" y2="74"/>
-        <line x1="74" y1="34" x2="34" y2="74"/>
-      </g>
-    </svg>
-  </div>
-  <h2 style="margin:0;font-size:20px;color:#0b2239;letter-spacing:1px">SV WALLET</h2>
-  <p style="margin:6px 0 18px;font-size:12px;color:#5c8fb3">Private • Self-Custody • Local</p>
-
-  <input id="pinInput" type="password" inputmode="numeric" maxlength="6"
-    placeholder="PIN (000000)" style="width:240px;text-align:center;font-size:20px;padding:14px;
-    letter-spacing:8px;border:1px solid #c8e4f8;border-radius:12px;background:#f8fcff;color:#0b2239">
-  <button onclick="tryUnlock()" style="width:240px;margin-top:12px;padding:14px;border:0;
-    border-radius:12px;background:linear-gradient(135deg,#38a8f5,#6ec6ff);color:#fff;
-    font-weight:800;font-size:14px">Unlock with PIN</button>
-
-  <div style="width:240px;display:flex;align-items:center;gap:10px;margin:18px 0">
-    <div style="flex:1;height:1px;background:#d4ecff"></div>
-    <span style="font-size:11px;color:#8bb6d6">OR</span>
-    <div style="flex:1;height:1px;background:#d4ecff"></div>
-  </div>
-
-  <button onclick="googleLogin()" style="width:240px;padding:13px;border:1px solid #c8e4f8;
-    border-radius:12px;background:#fff;color:#0b2239;font-weight:700;font-size:13px;cursor:pointer">
-    Continue with Google
-  </button>
-  <button onclick="guestLogin()" style="width:240px;margin-top:10px;padding:13px;border:1px solid #c8e4f8;
-    border-radius:12px;background:#f8fcff;color:#1f78b4;font-weight:700;font-size:13px;cursor:pointer">
-    Continue as Guest
-  </button>
-  <p id="pinErr" style="color:#dc2626;font-size:12px;margin-top:10px"></p>
-</div>
-
-<h1>Discord EVS Gen</h1>
-
-<div class="tabs">
-  <div class="tab active" id="tab-gen" onclick="showTab('gen')">Gen</div>
-  <div class="tab" id="tab-accounts" onclick="showTab('accounts')">Accounts</div>
-</div>
-
-<div class="panel active" id="panel-gen">
-  <button onclick="generateAll()">Generate Email + Identity</button>
-  <div class="row">
-    <div><label>Email</label><input id="email"></div>
-    <div><label>Token</label><input id="token" placeholder="MTU..."></div>
-  </div>
-  <div class="row">
-    <div><label>Username</label><input id="username"></div>
-    <div><label>Password</label><input id="password"></div>
-  </div>
-  <div class="row">
-    <div><label>Month</label><input id="month" value="05"></div>
-    <div><label>Day</label><input id="day" value="15"></div>
-  </div>
-  <label>Year</label><input id="year" value="1998">
-
-  <button onclick="solveCaptcha()">Solve hCaptcha &amp; Register</button>
-  <button onclick="checkMail()">Check Inbox for Verify Link</button>
-  <button onclick="saveAccount()">Save Account (email:pass:token)</button>
-  <div class="status" id="status">ready. tap Generate to start.</div>
-</div>
-
-<div class="panel" id="panel-accounts">
-  <div class="status" id="acc_count">0 accounts saved</div>
-  <div id="acc_list"></div>
-  <button onclick="clearAccounts()">Clear All</button>
-</div>
-
+<title>SV WALLET</title><style>
+*{box-sizing:border-box}body{font-family:monospace;background:linear-gradient(180deg,#fff,#f0f9ff);color:#0b2239;margin:0;padding:16px;min-height:100vh}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+.wrap{position:relative;z-index:1;max-width:520px;margin:0 auto}
+.card{background:#fff;border:1px solid #d4ecff;border-radius:14px;padding:14px;margin-bottom:12px}
+.chain-tabs{display:flex;overflow-x:auto;gap:6px;margin-bottom:10px}
+.chain-tab{flex:0 0 auto;padding:8px 10px;background:#fff;border:1px solid #d4ecff;border-radius:10px;font-weight:700;font-size:12px;color:#2b6f9e}
+.chain-tab.active{background:#38a8f5;color:#fff;border-color:#38a8f5}
+label{display:block;font-size:11px;color:#5c8fb3;margin-top:8px}
+input,select{width:100%;background:#f8fcff;border:1px solid #c8e4f8;padding:10px;border-radius:9px;font-family:monospace;font-size:13px;margin-top:4px}
+button{width:100%;background:#38a8f5;color:#fff;border:0;padding:12px;font-weight:800;border-radius:10px;margin-top:10px;font-size:14px}
+.ghost{background:#fff;color:#1f78b4;border:1px solid #c8e4f8}
+.status{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:10px;padding:10px;font-size:11px;margin-top:10px;white-space:pre-wrap;word-break:break-all;max-height:140px;overflow:auto}
+.balance-big{font-size:24px;font-weight:800;margin:6px 0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+</style></head><body><canvas id="snow"></canvas>
+<div id="lockScreen" style="position:fixed;inset:0;background:#fff;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px">
+<h2>SV WALLET</h2><p style="color:#5c8fb3;font-size:12px">Self-Custody • Local</p>
+<input id="pinInput" type="password" maxlength="6" placeholder="PIN (000000)" style="width:220px;text-align:center;font-size:20px;padding:14px">
+<button onclick="tryUnlock()" style="width:220px;margin-top:12px">Unlock with PIN</button>
+<button onclick="googleLogin()" class="ghost" style="width:220px">Continue with Google</button>
+<button onclick="guestLogin()" class="ghost" style="width:220px">Continue as Guest</button>
+<p id="pinErr" style="color:#dc2626;font-size:12px"></p></div>
+<div class="wrap"><h1>SV WALLET</h1>
+<div class="card"><label>Seed Phrase</label><div id="seedDisplay" style="font-size:12px;line-height:1.7">No seed yet.</div>
+<div class="row2"><button class="ghost" onclick="genSeed()">Generate New</button><button class="ghost" onclick="copySeed()">Copy Seed</button></div></div>
+<div class="chain-tabs" id="chainTabs"></div>
+<div class="card"><label id="assetLabel">Bitcoin (BTC)</label>
+<label>Network</label><select id="networkSelect" onchange="refreshAddress()"></select>
+<label>Receive Address</label><input id="address" readonly>
+<button class="ghost" onclick="copyAddr()">Copy Address</button>
+<div class="balance-big" id="balance">0.00000000</div>
+<button onclick="refreshBalance()">Refresh Balance</button>
+<div class="status" id="status">ready.</div></div>
+<div class="card"><label>Send To</label><input id="toAddr" placeholder="recipient address">
+<div class="row2"><div><label>Amount</label><input id="sendAmt" placeholder="0.001"></div>
+<div><label>Fee</label><input id="sendFee" placeholder="auto"></div></div>
+<button onclick="sendTx()">Sign &amp; Send (Local)</button>
+<div class="status" id="sendOut">signing local.</div></div></div>
 <script>
-let curMail = { login:'', domain:'', email:'' };
-let pendingCaptcha = null;
-
-function showTab(t){
-  ['gen','accounts'].forEach(x=>{
-    document.getElementById('panel-'+x).classList.toggle('active', x===t);
-    document.getElementById('tab-'+x).classList.toggle('active', x===t);
-  });
-  if(t==='accounts') renderAccounts();
-}
-
-function rand(n){ let s=''; const c='abcdefghijklmnopqrstuvwxyz0123456789';
-  for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
-
-function bridge(method, url, headers, body) {
-  const r = JSON.parse(AndroidBridge.httpRequest(method, url, JSON.stringify(headers||{}), body||''));
-  return { status: r.status, text: r.body };
-}
-
-function generateAll(){
-  const st = document.getElementById('status');
-  st.textContent = 'generating email + identity...';
-  const domains = ['1secmail.com','1secmail.org','1secmail.net','wwjmp.com','esiix.com','xojxe.com','yoggm.com'];
-  const domain = domains[Math.floor(Math.random()*domains.length)];
-  const login = rand(10);
-  const email = login + '@' + domain;
-  curMail = { login, domain, email };
-
-  document.getElementById('email').value = email;
-  document.getElementById('username').value = 'u' + rand(9);
-  document.getElementById('password').value = rand(14) + '!A1';
-  document.getElementById('month').value = String(1 + Math.floor(Math.random()*12)).padStart(2,'0');
-  document.getElementById('day').value = String(1 + Math.floor(Math.random()*28)).padStart(2,'0');
-  document.getElementById('year').value = String(1990 + Math.floor(Math.random()*12));
-  st.textContent = 'ready:\n' + email + '\n\nTap "Solve hCaptcha & Register".';
-}
-
-function solveCaptcha(){
-  pendingCaptcha = true;
-  AndroidBridge.startCaptcha('a9b5fb07-92ff-493f-86fa-24f0c6f5233', '');
-  document.getElementById('status').textContent = 'solve captcha on screen...';
-}
-
-window.__onCaptchaToken = async function(captchaToken){
-  if(!captchaToken) return;
-  const st = document.getElementById('status');
-  st.textContent = 'captcha solved — registering via Discord API...';
-  const email = document.getElementById('email').value.trim();
-  const username = document.getElementById('username').value.trim();
-  const password = document.getElementById('password').value.trim();
-  const month = parseInt(document.getElementById('month').value, 10);
-  const day = parseInt(document.getElementById('day').value, 10);
-  const year = parseInt(document.getElementById('year').value, 10);
-
-  const payload = {
-    email, username, password,
-    date_of_birth: [year, month, day],
-    consent: true,
-    captcha_key: captchaToken,
-    gift_code_sku_id: null,
-    fingerprint: rand(32)
-  };
-
-  const r = bridge('POST', 'https://discord.com/api/v9/auth/register', {
-    'Content-Type': 'application/json',
-    'User-Agent': 'Mozilla/5.0'
-  }, JSON.stringify(payload));
-
-  if(r.status === 200 || r.status === 201){
-    try {
-      const d = JSON.parse(r.text);
-      if(d.token){
-        document.getElementById('token').value = d.token;
-        st.textContent = 'REGISTERED!\nToken grabbed automatically.\n\nCheck inbox to verify email if needed.';
-      } else {
-        st.textContent = 'registered, no token in response: ' + r.text.slice(0,200);
-      }
-    } catch(e){
-      st.textContent = 'registered, parse error: ' + r.text.slice(0,200);
-    }
-  } else {
-    st.textContent = 'register failed (' + r.status + '): ' + r.text.slice(0,300);
-  }
-  AndroidBridge.backToApp();
-};
-
-function checkMail(){
-  const st = document.getElementById('status');
-  if(!curMail.login){ st.textContent = 'generate first'; return; }
-  st.textContent = 'checking inbox...';
-  const url = 'https://www.1secmail.com/api/v1/?action=getMessages&login=' + curMail.login + '&domain=' + curMail.domain;
-  const raw = bridge('GET', url, {}, '');
-  if(!raw.text || raw.text.startsWith('ERR')){ st.textContent = 'http error: ' + raw.text; return; }
-  try {
-    const msgs = JSON.parse(raw.text);
-    if(!msgs.length){ st.textContent = 'inbox empty'; return; }
-    const m = msgs[0];
-    const detailUrl = 'https://www.1secmail.com/api/v1/?action=readMessage&login=' + curMail.login + '&domain=' + curMail.domain + '&id=' + m.id;
-    const dRaw = bridge('GET', detailUrl, {}, '');
-    const detail = JSON.parse(dRaw.text);
-    const body = (detail.textBody || '') + ' ' + (detail.htmlBody || '');
-    const code = (body.match(/(\d{6})/) || [])[1];
-    const link = (body.match(/https:\/\/click\.discord\.com\/[^\s"'<>]+/) || body.match(/https:\/\/discord\.com\/[^\s"'<>]+/) || [])[0];
-    if(code) st.textContent = 'OTP CODE: ' + code;
-    else if(link){ st.textContent = 'VERIFY LINK: ' + link; AndroidBridge.openUrl(link); }
-    else st.textContent = 'mail found:\n' + body.slice(0,200);
-  } catch(e) { st.textContent = 'parse error: ' + e.message; }
-}
-
-function saveAccount(){
-  const email = document.getElementById('email').value.trim();
-  const pass = document.getElementById('password').value.trim();
-  const token = document.getElementById('token').value.trim();
-  if(!email || !pass){ document.getElementById('status').textContent = 'email/pass required'; return; }
-  const line = email + ':' + pass + ':' + (token || 'NO_TOKEN');
-  const list = JSON.parse(localStorage.getItem('evs_accounts')||'[]');
-  list.push({email, pass, token, line, created:new Date().toISOString()});
-  localStorage.setItem('evs_accounts', JSON.stringify(list));
-  document.getElementById('status').textContent = 'SAVED:\n' + line;
-  AndroidBridge.copyText(line);
-}
-
-function renderAccounts(){
-  const list = JSON.parse(localStorage.getItem('evs_accounts')||'[]');
-  document.getElementById('acc_count').textContent = list.length + ' accounts saved';
-  const wrap = document.getElementById('acc_list'); wrap.innerHTML='';
-  list.slice().reverse().forEach(a=>{
-    const d = document.createElement('div'); d.className='acc-item'; d.textContent = a.line;
-    const b = document.createElement('button'); b.textContent='Copy'; b.onclick=()=>AndroidBridge.copyText(a.line);
-    d.appendChild(b); wrap.appendChild(d);
-  });
-}
-function clearAccounts(){ localStorage.removeItem('evs_accounts'); renderAccounts(); }
-</script>
-
-<script>
-function tryUnlock(){
-  const pin = document.getElementById('pinInput').value.trim();
-  const err = document.getElementById('pinErr');
-  if(pin === '000000'){
-    localStorage.setItem('sv_session', 'pin');
-    document.getElementById('lockScreen').style.display = 'none';
-    err.textContent = '';
-  } else {
-    err.textContent = 'wrong PIN';
-  }
-}
-function guestLogin(){
-  localStorage.setItem('sv_session', 'guest');
-  document.getElementById('lockScreen').style.display = 'none';
-}
-function googleLogin(){
-  // Local-only app: no backend OAuth client ID configured.
-  // Shows a clear message instead of faking a login.
-  alert('Google sign-in needs a real OAuth client ID + backend. Use Continue as Guest or PIN 000000.');
-}
-</script>
-</body>
-</html>
+const snow=document.getElementById('snow'),ctx=snow.getContext('2d');let flakes=[];
+function rs(){snow.width=innerWidth;snow.height=innerHeight}rs();addEventListener('resize',rs);
+for(let i=0;i<70;i++)flakes.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*2+0.6,s:Math.random()+0.4,d:Math.random()*6.28,o:Math.random()*0.5+0.3});
+(function draw(){ctx.clearRect(0,0,snow.width,snow.height);flakes.forEach(f=>{ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,6.28);ctx.fillStyle='rgba(56,168,245,'+f.o+')';ctx.fill();f.y+=f.s;f.x+=Math.sin(f.d)*0.4;f.d+=0.01;if(f.y>snow.height){f.y=-4;f.x=Math.random()*snow.width}});requestAnimationFrame(draw)})();
+function tryUnlock(){if(document.getElementById('pinInput').value.trim()==='000000'){localStorage.setItem('sv_session','pin');document.getElementById('lockScreen').style.display='none';initWallet()}else document.getElementById('pinErr').textContent='wrong PIN'}
+function guestLogin(){localStorage.setItem('sv_session','guest');document.getElementById('lockScreen').style.display='none';initWallet()}
+function googleLogin(){alert('Google sign-in needs OAuth backend. Use Guest or PIN 000000.')}
+const CHAINS={BTC:{name:'Bitcoin',symbol:'BTC',networks:['Mainnet','Testnet','Signet','Lightning','BRC-20','Runes']},ETH:{name:'Ethereum',symbol:'ETH',networks:['Ethereum Mainnet','Sepolia','Arbitrum','Optimism','Base','zkSync Era','Linea','Scroll','Starknet']},SOL:{name:'Solana',symbol:'SOL',networks:['Solana Mainnet','Solana Devnet','SPL Tokens']},USDT:{name:'Tether (USDT)',symbol:'USDT',networks:['TRC-20 (Tron)','ERC-20 (Ethereum)','BEP-20 (BSC)','Polygon (PoS)','Arbitrum One','Optimism','Base','Avalanche C-Chain','Fantom','Celo','Linea','Scroll','zkSync Era','SPL (Solana)','Aptos','TON','Near','Starknet','Kava','Mantle']},USDC:{name:'USD Coin',symbol:'USDC',networks:['ERC-20','BEP-20','Polygon','Arbitrum','Optimism','Base','Avalanche','Solana SPL','Tron']},LTC:{name:'Litecoin',symbol:'LTC',networks:['Mainnet','Testnet','MWEB']},BNB:{name:'BNB',symbol:'BNB',networks:['BSC','opBNB']},MATIC:{name:'Polygon (POL)',symbol:'POL',networks:['Polygon PoS','Polygon zkEVM']},ARB:{name:'Arbitrum',symbol:'ARB',networks:['Arbitrum One','Nova']},OP:{name:'Optimism',symbol:'OP',networks:['OP Mainnet','Sepolia']},AVAX:{name:'Avalanche',symbol:'AVAX',networks:['C-Chain','X-Chain','P-Chain']},TRX:{name:'Tron',symbol:'TRX',networks:['Mainnet','TRC-20','TRC-10']},TON:{name:'Toncoin',symbol:'TON',networks:['Mainnet','Jettons']},DOGE:{name:'Dogecoin',symbol:'DOGE',networks:['Mainnet','Testnet']},BCH:{name:'Bitcoin Cash',symbol:'BCH',networks:['Mainnet','Testnet']},ZEC:{name:'Zcash',symbol:'ZEC',networks:['Mainnet','Testnet']},DAI:{name:'DAI',symbol:'DAI',networks:['Ethereum','BSC','Polygon','Arbitrum','Optimism','Base','Avalanche']},LINK:{name:'Chainlink',symbol:'LINK',networks:['Ethereum','BSC','Polygon','Arbitrum','Optimism','Base','Avalanche','Solana']},UNI:{name:'Uniswap',symbol:'UNI',networks:['Ethereum','BSC','Polygon','Arbitrum','Optimism','Base','Avalanche']},AAVE:{name:'Aave',symbol:'AAVE',networks:['Ethereum','Polygon','Arbitrum','Optimism','Base','Avalanche']},PEPE:{name:'Pepe',symbol:'PEPE',networks:['Ethereum','BSC','Arbitrum','Base']},SHIB:{name:'Shiba Inu',symbol:'SHIB',networks:['Ethereum','BSC','Polygon','Arbitrum']},XRP:{name:'XRP',symbol:'XRP',networks:['XRP Ledger']},JUP:{name:'Jupiter',symbol:'JUP',networks:['Solana SPL']},BONK:{name:'Bonk',symbol:'BONK',networks:['Solana SPL']}};
+let currentChain='BTC';
+function buildTabs(){const w=document.getElementById('chainTabs');w.innerHTML='';Object.keys(CHAINS).forEach(k=>{const d=document.createElement('div');d.className='chain-tab'+(k===currentChain?' active':'');d.id='tab-'+k.toLowerCase();d.textContent=k;d.onclick=()=>setChain(k);w.appendChild(d)})}
+function setChain(c){currentChain=c;Object.keys(CHAINS).forEach(x=>{const e=document.getElementById('tab-'+x.toLowerCase());if(e)e.classList.toggle('active',x===c)});const cfg=CHAINS[c];document.getElementById('assetLabel').textContent=cfg.name+' ('+cfg.symbol+')';document.getElementById('networkSelect').innerHTML=cfg.networks.map(n=>'<option>'+n+'</option>').join('');refreshAddress()}
+function refreshAddress(){const e=document.getElementById('address');if(!window.AndroidBridge){e.value='bridge missing';return}e.value=AndroidBridge.deriveAddress(currentChain,0)||''}
+function initWallet(){buildTabs();setChain('BTC');const s=AndroidBridge.getSeed?AndroidBridge.getSeed():'';document.getElementById('seedDisplay').textContent=s||'No seed yet.'}
+function genSeed(){const s=AndroidBridge.generateSeed();document.getElementById('seedDisplay').textContent=s;refreshAddress()}
+function copySeed(){const s=document.getElementById('seedDisplay').textContent;if(s&&!s.startsWith('No seed'))AndroidBridge.copyText(s)}
+function copyAddr(){const a=document.getElementById('address').value;if(a)AndroidBridge.copyText(a)}
+function refreshBalance(){const st=document.getElementById('status'),addr=document.getElementById('address').value;if(!addr){st.textContent='no address';return}st.textContent='checking...';if(currentChain==='BTC'||currentChain==='LTC'){const api=currentChain==='BTC'?'https://mempool.space/api':'https://litecoinspace.org/api';const r=JSON.parse(AndroidBridge.httpRequest('GET',api+'/address/'+addr,'',''));if(r.status===200){const d=JSON.parse(r.body);const sats=(d.chain_stats&&d.chain_stats.funded_txo_sum||0)-(d.chain_stats&&d.chain_stats.spent_txo_sum||0);document.getElementById('balance').textContent=(sats/1e8).toFixed(8)+' '+currentChain;st.textContent='balance fetched'}else st.textContent='fetch '+r.status}else st.textContent='use RPC balance for '+currentChain}
+function sendTx(){const out=document.getElementById('sendOut'),to=document.getElementById('toAddr').value.trim(),amt=parseFloat(document.getElementById('sendAmt').value);if(!to||!amt){out.textContent='fill to + amount';return}out.textContent='signing '+currentChain+'...';if(currentChain==='BTC'||currentChain==='LTC'){const api=currentChain==='BTC'?'https://mempool.space/api':'https://litecoinspace.org/api',addr=document.getElementById('address').value;const u=JSON.parse(AndroidBridge.httpRequest('GET',api+'/address/'+addr+'/utxo','',''));if(u.status!==200){out.textContent='utxo failed';return}if(!JSON.parse(u.body).length){out.textContent='no utxos';return}const signed=JSON.parse(AndroidBridge.signBtcTx(currentChain,to,Math.round(amt*1e8),1500));if(!signed.ok){out.textContent='sign err: '+signed.err;return}const b=JSON.parse(AndroidBridge.httpRequest('POST',api+'/tx','{"Content-Type":"text/plain"}',signed.encoded));out.textContent='broadcast '+b.status+': '+b.body.slice(0,160);return}if(currentChain==='SOL'){out.textContent='SOL sign needs blockhash RPC';return}out.textContent='EVM send ready via signEvmTx';}
+if(localStorage.getItem('sv_session')){document.getElementById('lockScreen').style.display='none';initWallet()}
+</script></body></html>
