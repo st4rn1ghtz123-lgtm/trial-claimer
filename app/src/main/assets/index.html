@@ -12,20 +12,21 @@
   .tab{flex:1;padding:11px;text-align:center;background:#fff;border:1px solid #c8e4f8;
        border-radius:8px;font-weight:bold;font-size:13px;color:#0b2239;cursor:pointer}
   .tab.active{background:#38a8f5;color:#fff;border-color:#38a8f5}
-  .panel{display:none;background:#fff;border:1px solid #c8e4f8;border-radius:10px;padding:12px;margin-bottom:10px}
+  .panel{display:none;background:#fff;border:1px solid #c8e4f8;border-radius:10px;padding:12px;margin-bottom:12px}
   .panel.active{display:block}
   label{display:block;font-size:12px;color:#4a7a9c;margin-top:9px}
-  input{width:100%;background:#f8fcff;color:#0b2239;border:1px solid #c8e4f8;
+  input,textarea{width:100%;background:#f8fcff;color:#0b2239;border:1px solid #c8e4f8;
         padding:10px;font-family:monospace;font-size:14px;border-radius:6px;margin-top:4px}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   button{width:100%;background:#38a8f5;color:#fff;border:0;padding:13px;
-         font-weight:bold;border-radius:8px;margin-top:10px;font-size:14px}
+         font-weight:bold;border-radius:8px;margin-top:10px;font-size:14px;cursor:pointer}
   button:disabled{background:#a0d4f5}
   .status{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:8px;padding:10px;
           font-size:12px;margin-top:10px;white-space:pre-wrap;word-break:break-all}
-  .ok{color:#16a34a}.fail{color:#dc2626}
-  a.btn{display:block;text-align:center;background:#38a8f5;color:#fff;text-decoration:none;
-        padding:13px;border-radius:8px;font-weight:bold;margin-top:10px;font-size:14px}
+  iframe{width:100%;height:380px;border:1px solid #c8e4f8;border-radius:8px;background:#fff;margin-top:10px}
+  .acc-item{background:#e8f6ff;border:1px solid #c8e4f8;border-radius:8px;padding:10px;
+            margin-top:8px;font-size:12px;word-break:break-all}
+  .acc-item button{padding:8px;margin-top:6px;font-size:12px}
 </style>
 </head>
 <body>
@@ -33,23 +34,25 @@
 
 <div class="tabs">
   <div class="tab active" id="tab-mail" onclick="showTab('mail')">Temp Mail</div>
-  <div class="tab" id="tab-discord" onclick="showTab('discord')">Discord Register</div>
+  <div class="tab" id="tab-discord" onclick="showTab('discord')">Discord</div>
+  <div class="tab" id="tab-accounts" onclick="showTab('accounts')">Accounts</div>
 </div>
 
 <!-- TEMP MAIL -->
 <div class="panel active" id="panel-mail">
-  <button onclick="genMail()">Generate Temp Mail (auto)</button>
+  <button onclick="loadTmail()">Open tmailgo.com & Get Mail</button>
   <div class="row">
     <div><label>Email</label><input id="mail"></div>
     <div><label>Password</label><input id="mail_pass"></div>
   </div>
   <button onclick="copyMail()">Copy email:pass</button>
-  <div class="status" id="inbox">no mail generated yet.</div>
+  <div class="status" id="inbox">tap to open tmailgo</div>
+  <iframe id="tmail_frame" src="https://tmailgo.com/" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
 </div>
 
 <!-- DISCORD -->
 <div class="panel" id="panel-discord">
-  <label>Email (from temp mail)</label><input id="d_email">
+  <label>Email</label><input id="d_email">
   <div class="row">
     <div><label>Username</label><input id="d_username"></div>
     <div><label>Password</label><input id="d_password"></div>
@@ -59,70 +62,50 @@
     <div><label>Day</label><input id="d_day" placeholder="01-28"></div>
   </div>
   <label>Year</label><input id="d_year" placeholder="1995">
+  <label>Discord Token (paste after login)</label><textarea id="d_token" rows="2" placeholder="MTU..."></textarea>
 
-  <button onclick="genIdentity()">Auto-fill Identity</button>
-  <a class="btn" href="https://discord.com/register">Open Discord Register (solve captcha)</a>
-  <button onclick="autoVerify()">Check Inbox for Code</button>
-  <button onclick="saveAccount()">Save Account</button>
+  <button onclick="genIdentity()">Auto-fill Random Identity</button>
+  <button onclick="openDiscord()">Load Discord Register</button>
+  <iframe id="discord_frame" src="about:blank"></iframe>
+  <button onclick="saveAccount()">Save to Accounts (email:pass:token)</button>
   <div class="status" id="dc_status">ready.</div>
 </div>
 
-<script>
-const MAIL_API = 'https://api.mail.tm';
-let mailData = { email: '', pass: '', token: '', id: '' };
+<!-- ACCOUNTS -->
+<div class="panel" id="panel-accounts">
+  <div class="status" id="acc_count">0 accounts saved</div>
+  <div id="acc_list"></div>
+  <button onclick="clearAccounts()">Clear All</button>
+</div>
 
+<script>
 function showTab(t){
-  document.getElementById('panel-mail').classList.toggle('active', t==='mail');
-  document.getElementById('panel-discord').classList.toggle('active', t==='discord');
-  document.getElementById('tab-mail').classList.toggle('active', t==='mail');
-  document.getElementById('tab-discord').classList.toggle('active', t==='discord');
+  ['mail','discord','accounts'].forEach(x=>{
+    document.getElementById('panel-'+x).classList.toggle('active', x===t);
+    document.getElementById('tab-'+x).classList.toggle('active', x===t);
+  });
+  if(t==='accounts') renderAccounts();
+}
+
+function loadTmail(){
+  document.getElementById('inbox').textContent =
+    'tmailgo loaded below. Copy email + password from the page into the fields above.';
+}
+
+function copyMail(){
+  const email = document.getElementById('mail').value.trim();
+  const pass = document.getElementById('mail_pass').value.trim();
+  const txt = email + ':' + pass;
+  if(window.AndroidBridge) AndroidBridge.copyText(txt);
+  else navigator.clipboard.writeText(txt);
+  document.getElementById('inbox').textContent = 'copied: ' + txt;
 }
 
 function rand(n){ let s=''; const c='abcdefghijklmnopqrstuvwxyz0123456789';
   for(let i=0;i<n;i++) s+=c[Math.floor(Math.random()*c.length)]; return s; }
 
-async function genMail(){
-  const out = document.getElementById('inbox');
-  out.textContent = 'generating...';
-  try {
-    // 1. get domains
-    const d = await fetch(MAIL_API + '/domains?page=1').then(r=>r.json());
-    const domain = d['hydra:member'][0].domain;
-
-    // 2. create account
-    const email = 'u' + rand(10) + '@' + domain;
-    const pass = rand(14) + '!A1';
-    const create = await fetch(MAIL_API + '/accounts', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ address: email, password: pass })
-    });
-    if (!create.ok) throw new Error('create failed ' + create.status);
-
-    // 3. login
-    const login = await fetch(MAIL_API + '/token', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({ address: email, password: pass })
-    }).then(r=>r.json());
-
-    mailData = { email, pass, token: login.token, id: login.id };
-    document.getElementById('mail').value = email;
-    document.getElementById('mail_pass').value = pass;
-    document.getElementById('d_email').value = email;
-    out.textContent = 'mail ready: ' + email;
-    localStorage.setItem('last_mail', JSON.stringify(mailData));
-  } catch(e) {
-    out.textContent = 'error: ' + e.message;
-  }
-}
-
-function copyMail(){
-  navigator.clipboard.writeText(mailData.email + ':' + mailData.pass);
-  document.getElementById('inbox').textContent = 'copied: ' + mailData.email + ':' + mailData.pass;
-}
-
 function genIdentity(){
+  document.getElementById('d_email').value = document.getElementById('mail').value.trim();
   document.getElementById('d_username').value = 'u' + rand(9);
   document.getElementById('d_password').value = rand(14) + '!A1';
   document.getElementById('d_month').value = String(1 + Math.floor(Math.random()*12)).padStart(2,'0');
@@ -130,47 +113,52 @@ function genIdentity(){
   document.getElementById('d_year').value = String(1990 + Math.floor(Math.random()*12));
 }
 
-async function autoVerify(){
-  const out = document.getElementById('dc_status');
-  if (!mailData.token) { out.textContent = 'generate temp mail first'; return; }
-  out.textContent = 'polling mail.tm inbox...';
-  for (let i = 0; i < 40; i++) {
-    try {
-      const msgs = await fetch(MAIL_API + '/messages', {
-        headers: { Authorization: 'Bearer ' + mailData.token }
-      }).then(r=>r.json());
-      const list = msgs['hydra:member'] || [];
-      for (const m of list) {
-        if ((m.subject || '').toLowerCase().includes('discord') || (m.from && m.from.address.includes('discord'))) {
-          const full = await fetch(MAIL_API + '/messages/' + m.id, {
-            headers: { Authorization: 'Bearer ' + mailData.token }
-          }).then(r=>r.json());
-          const body = (full.text || '') + (full.html || []);
-          const code = (body.match(/(\d{6})/) || [])[1];
-          const link = (body.match(/https:\/\/discord\.com\/[^\s"'<>]+/) || [])[0];
-          if (code) { out.textContent = 'CODE: ' + code; return; }
-          if (link) { out.textContent = 'LINK: ' + link; return; }
-        }
-      }
-    } catch(e) {}
-    await new Promise(r=>setTimeout(r, 3000));
-    out.textContent = 'polling... ' + (i+1) + '/40';
-  }
-  out.textContent = 'no code yet — check inbox manually';
+function openDiscord(){
+  document.getElementById('discord_frame').src = 'https://discord.com/register';
+  document.getElementById('dc_status').textContent = 'solve captcha in the frame, register, then paste token and save.';
 }
 
 function saveAccount(){
-  const acc = {
-    email: document.getElementById('d_email').value,
-    username: document.getElementById('d_username').value,
-    password: document.getElementById('d_password').value,
-    mail_pass: document.getElementById('mail_pass').value,
-    created: new Date().toISOString()
-  };
-  const list = JSON.parse(localStorage.getItem('accounts') || '[]');
-  list.push(acc);
-  localStorage.setItem('accounts', JSON.stringify(list));
-  document.getElementById('dc_status').textContent = 'saved (' + list.length + ' total):\n' + JSON.stringify(acc, null, 2);
+  const email = document.getElementById('d_email').value.trim() || document.getElementById('mail').value.trim();
+  const pass = document.getElementById('d_password').value.trim();
+  const token = document.getElementById('d_token').value.trim();
+  if(!email || !pass){ document.getElementById('dc_status').textContent = 'email/pass required'; return; }
+  const line = email + ':' + pass + ':' + (token || 'NO_TOKEN');
+  const list = JSON.parse(localStorage.getItem('evs_accounts') || '[]');
+  list.push({
+    email, pass, token, username: document.getElementById('d_username').value.trim(),
+    mail_pass: document.getElementById('mail_pass').value.trim(),
+    created: new Date().toISOString(), line
+  });
+  localStorage.setItem('evs_accounts', JSON.stringify(list));
+  document.getElementById('dc_status').textContent = 'SAVED:\n' + line;
+  if(window.AndroidBridge) AndroidBridge.copyText(line);
+  else navigator.clipboard.writeText(line);
+}
+
+function renderAccounts(){
+  const list = JSON.parse(localStorage.getItem('evs_accounts') || '[]');
+  document.getElementById('acc_count').textContent = list.length + ' accounts saved';
+  const wrap = document.getElementById('acc_list');
+  wrap.innerHTML = '';
+  list.slice().reverse().forEach((a, idx) => {
+    const div = document.createElement('div');
+    div.className = 'acc-item';
+    div.textContent = a.line;
+    const btn = document.createElement('button');
+    btn.textContent = 'Copy email:pass:token';
+    btn.onclick = () => {
+      if(window.AndroidBridge) AndroidBridge.copyText(a.line);
+      else navigator.clipboard.writeText(a.line);
+    };
+    div.appendChild(btn);
+    wrap.appendChild(div);
+  });
+}
+
+function clearAccounts(){
+  localStorage.removeItem('evs_accounts');
+  renderAccounts();
 }
 </script>
 </body>
