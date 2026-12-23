@@ -34,3 +34,12 @@ jobs:
         with:
           name: TrialClaimer-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Push APK to Downloads
+        run: |
+          APK=$(find . -name "*.apk" | head -n 1)
+          echo "APK_PATH=$APK" >> $GITHUB_ENV
+          gh release upload latest "$APK" --clobber 2>/dev/null || \
+          (gh release create latest "$APK" --title "Latest APK" --notes "auto build" && true)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
