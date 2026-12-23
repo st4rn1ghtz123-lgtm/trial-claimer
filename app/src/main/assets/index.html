@@ -48,6 +48,24 @@ function tryUnlock(){if(document.getElementById('pinInput').value.trim()==='0000
 function guestLogin(){localStorage.setItem('sv_session','guest');document.getElementById('lockScreen').style.display='none';initWallet()}
 function googleLogin(){alert('Google sign-in needs OAuth backend. Use Guest or PIN 000000.')}
 const CHAINS={BTC:{name:'Bitcoin',symbol:'BTC',networks:['Mainnet','Testnet','Signet','Lightning','BRC-20','Runes']},ETH:{name:'Ethereum',symbol:'ETH',networks:['Ethereum Mainnet','Sepolia','Arbitrum','Optimism','Base','zkSync Era','Linea','Scroll','Starknet']},SOL:{name:'Solana',symbol:'SOL',networks:['Solana Mainnet','Solana Devnet','SPL Tokens']},USDT:{name:'Tether (USDT)',symbol:'USDT',networks:['TRC-20 (Tron)','ERC-20 (Ethereum)','BEP-20 (BSC)','Polygon (PoS)','Arbitrum One','Optimism','Base','Avalanche C-Chain','Fantom','Celo','Linea','Scroll','zkSync Era','SPL (Solana)','Aptos','TON','Near','Starknet','Kava','Mantle']},USDC:{name:'USD Coin',symbol:'USDC',networks:['ERC-20','BEP-20','Polygon','Arbitrum','Optimism','Base','Avalanche','Solana SPL','Tron']},LTC:{name:'Litecoin',symbol:'LTC',networks:['Mainnet','Testnet','MWEB']},BNB:{name:'BNB',symbol:'BNB',networks:['BSC','opBNB']},MATIC:{name:'Polygon (POL)',symbol:'POL',networks:['Polygon PoS','Polygon zkEVM']},ARB:{name:'Arbitrum',symbol:'ARB',networks:['Arbitrum One','Nova']},OP:{name:'Optimism',symbol:'OP',networks:['OP Mainnet','Sepolia']},AVAX:{name:'Avalanche',symbol:'AVAX',networks:['C-Chain','X-Chain','P-Chain']},TRX:{name:'Tron',symbol:'TRX',networks:['Mainnet','TRC-20','TRC-10']},TON:{name:'Toncoin',symbol:'TON',networks:['Mainnet','Jettons']},DOGE:{name:'Dogecoin',symbol:'DOGE',networks:['Mainnet','Testnet']},BCH:{name:'Bitcoin Cash',symbol:'BCH',networks:['Mainnet','Testnet']},ZEC:{name:'Zcash',symbol:'ZEC',networks:['Mainnet','Testnet']},DAI:{name:'DAI',symbol:'DAI',networks:['Ethereum','BSC','Polygon','Arbitrum','Optimism','Base','Avalanche']},LINK:{name:'Chainlink',symbol:'LINK',networks:['Ethereum','BSC','Polygon','Arbitrum','Optimism','Base','Avalanche','Solana']},UNI:{name:'Uniswap',symbol:'UNI',networks:['Ethereum','BSC','Polygon','Arbitrum','Optimism','Base','Avalanche']},AAVE:{name:'Aave',symbol:'AAVE',networks:['Ethereum','Polygon','Arbitrum','Optimism','Base','Avalanche']},PEPE:{name:'Pepe',symbol:'PEPE',networks:['Ethereum','BSC','Arbitrum','Base']},SHIB:{name:'Shiba Inu',symbol:'SHIB',networks:['Ethereum','BSC','Polygon','Arbitrum']},XRP:{name:'XRP',symbol:'XRP',networks:['XRP Ledger']},JUP:{name:'Jupiter',symbol:'JUP',networks:['Solana SPL']},BONK:{name:'Bonk',symbol:'BONK',networks:['Solana SPL']}};
+
+const TOKEN_CONTRACTS = {
+  'USDT': {
+    'ERC-20 (Ethereum)': { c: '0xdAC17F958D2ee523a2206206994597C13D831ec7', d: 6, chainId: 1, rpc: 'https://ethereum-rpc.publicnode.com' },
+    'BEP-20 (BSC)': { c: '0x55d398326f99059fF775485246999027B3197955', d: 18, chainId: 56, rpc: 'https://bsc-dataseed.binance.org' },
+    'Polygon (PoS)': { c: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F', d: 6, chainId: 137, rpc: 'https://polygon-rpc.com' },
+    'Arbitrum One': { c: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', d: 6, chainId: 42161, rpc: 'https://arb1.arbitrum.io/rpc' },
+    'Optimism': { c: '0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', d: 6, chainId: 10, rpc: 'https://mainnet.optimism.io' },
+    'Base': { c: '0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2', d: 6, chainId: 8453, rpc: 'https://mainnet.base.org' },
+    'Avalanche C-Chain': { c: '0x9702230A8Ea53601f5cD2dc00fDBc13d4dF4A8c7', d: 6, chainId: 43114, rpc: 'https://api.avax.network/ext/bc/C/rpc' }
+  },
+  'USDC': {
+    'ERC-20 (Ethereum)': { c: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', d: 6, chainId: 1, rpc: 'https://ethereum-rpc.publicnode.com' },
+    'Polygon (PoS)': { c: '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174', d: 6, chainId: 137, rpc: 'https://polygon-rpc.com' },
+    'Arbitrum One': { c: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', d: 6, chainId: 42161, rpc: 'https://arb1.arbitrum.io/rpc' }
+  }
+};
+
 let currentChain='BTC';
 function buildTabs(){const w=document.getElementById('chainTabs');w.innerHTML='';Object.keys(CHAINS).forEach(k=>{const d=document.createElement('div');d.className='chain-tab'+(k===currentChain?' active':'');d.id='tab-'+k.toLowerCase();d.textContent=k;d.onclick=()=>setChain(k);w.appendChild(d)})}
 function setChain(c){currentChain=c;Object.keys(CHAINS).forEach(x=>{const e=document.getElementById('tab-'+x.toLowerCase());if(e)e.classList.toggle('active',x===c)});const cfg=CHAINS[c];document.getElementById('assetLabel').textContent=cfg.name+' ('+cfg.symbol+')';document.getElementById('networkSelect').innerHTML=cfg.networks.map(n=>'<option>'+n+'</option>').join('');refreshAddress()}
@@ -57,6 +75,61 @@ function genSeed(){const s=AndroidBridge.generateSeed();document.getElementById(
 function copySeed(){const s=document.getElementById('seedDisplay').textContent;if(s&&!s.startsWith('No seed'))AndroidBridge.copyText(s)}
 function copyAddr(){const a=document.getElementById('address').value;if(a)AndroidBridge.copyText(a)}
 function refreshBalance(){const st=document.getElementById('status'),addr=document.getElementById('address').value;if(!addr){st.textContent='no address';return}st.textContent='checking...';if(currentChain==='BTC'||currentChain==='LTC'){const api=currentChain==='BTC'?'https://mempool.space/api':'https://litecoinspace.org/api';const r=JSON.parse(AndroidBridge.httpRequest('GET',api+'/address/'+addr,'',''));if(r.status===200){const d=JSON.parse(r.body);const sats=(d.chain_stats&&d.chain_stats.funded_txo_sum||0)-(d.chain_stats&&d.chain_stats.spent_txo_sum||0);document.getElementById('balance').textContent=(sats/1e8).toFixed(8)+' '+currentChain;st.textContent='balance fetched'}else st.textContent='fetch '+r.status}else st.textContent='use RPC balance for '+currentChain}
-function sendTx(){const out=document.getElementById('sendOut'),to=document.getElementById('toAddr').value.trim(),amt=parseFloat(document.getElementById('sendAmt').value);if(!to||!amt){out.textContent='fill to + amount';return}out.textContent='signing '+currentChain+'...';if(currentChain==='BTC'||currentChain==='LTC'){const api=currentChain==='BTC'?'https://mempool.space/api':'https://litecoinspace.org/api',addr=document.getElementById('address').value;const u=JSON.parse(AndroidBridge.httpRequest('GET',api+'/address/'+addr+'/utxo','',''));if(u.status!==200){out.textContent='utxo failed';return}if(!JSON.parse(u.body).length){out.textContent='no utxos';return}const signed=JSON.parse(AndroidBridge.signBtcTx(currentChain,to,Math.round(amt*1e8),1500));if(!signed.ok){out.textContent='sign err: '+signed.err;return}const b=JSON.parse(AndroidBridge.httpRequest('POST',api+'/tx','{"Content-Type":"text/plain"}',signed.encoded));out.textContent='broadcast '+b.status+': '+b.body.slice(0,160);return}if(currentChain==='SOL'){out.textContent='SOL sign needs blockhash RPC';return}out.textContent='EVM send ready via signEvmTx';}
+function sendTx(){
+  const out=document.getElementById('sendOut');
+  const to=document.getElementById('toAddr').value.trim();
+  const amt=parseFloat(document.getElementById('sendAmt').value);
+  if(!to||!amt){out.textContent='fill to + amount';return}
+  out.textContent='signing '+currentChain+'...';
+
+  if(currentChain==='BTC'||currentChain==='LTC'){
+    const api=currentChain==='BTC'?'https://mempool.space/api':'https://litecoinspace.org/api';
+    const addr=document.getElementById('address').value;
+    const u=JSON.parse(AndroidBridge.httpRequest('GET',api+'/address/'+addr+'/utxo','',''));
+    if(u.status!==200){out.textContent='utxo failed';return}
+    if(!JSON.parse(u.body).length){out.textContent='no utxos';return}
+    const signed=JSON.parse(AndroidBridge.signBtcTx(currentChain,to,Math.round(amt*1e8),1500));
+    if(!signed.ok){out.textContent='sign err: '+signed.err;return}
+    const b=JSON.parse(AndroidBridge.httpRequest('POST',api+'/tx','{"Content-Type":"text/plain"}',signed.encoded));
+    out.textContent='broadcast '+b.status+': '+b.body.slice(0,160);
+    return;
+  }
+
+  if(currentChain==='SOL'){out.textContent='SOL sign needs blockhash RPC';return}
+
+  const net=document.getElementById('networkSelect').value;
+  const tc=TOKEN_CONTRACTS[currentChain]&&TOKEN_CONTRACTS[currentChain][net];
+  if(tc){
+    const addr=document.getElementById('address').value;
+    const nR=JSON.parse(AndroidBridge.httpRequest('POST',tc.rpc,'{"Content-Type":"application/json"}',
+      JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_getTransactionCount',params:[addr,'latest']})));
+    const nonce=parseInt(JSON.parse(nR.body).result||'0x0',16);
+    const gR=JSON.parse(AndroidBridge.httpRequest('POST',tc.rpc,'{"Content-Type":"application/json"}',
+      JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_gasPrice',params:[]})));
+    const gasHex=JSON.parse(gR.body).result||'0x3b9aca00';
+    const amountRaw=BigInt(Math.floor(amt*10**tc.d)).toString();
+    const signed=JSON.parse(AndroidBridge.signErc20Tx(currentChain,tc.c,to,amountRaw,tc.d,nonce,BigInt(gasHex).toString(),tc.chainId));
+    if(!signed.ok){out.textContent='sign err: '+signed.err;return}
+    const b=JSON.parse(AndroidBridge.httpRequest('POST',tc.rpc,'{"Content-Type":"application/json"}',
+      JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_sendRawTransaction',params:['0x'+signed.encoded]})));
+    out.textContent='USDT broadcast: '+b.body.slice(0,180);
+    return;
+  }
+
+  const rpcMap={ETH:'https://ethereum-rpc.publicnode.com',BNB:'https://bsc-dataseed.binance.org',MATIC:'https://polygon-rpc.com',ARB:'https://arb1.arbitrum.io/rpc',OP:'https://mainnet.optimism.io',AVAX:'https://api.avax.network/ext/bc/C/rpc',FTM:'https://rpc.ftm.tools',CELO:'https://forno.celo.org'};
+  const idMap={ETH:1,BNB:56,MATIC:137,ARB:42161,OP:10,AVAX:43114,FTM:250,CELO:42220};
+  const rpc=rpcMap[currentChain]||rpcMap.ETH;
+  const cid=idMap[currentChain]||1;
+  const addr=document.getElementById('address').value;
+  const nR=JSON.parse(AndroidBridge.httpRequest('POST',rpc,'{"Content-Type":"application/json"}',JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_getTransactionCount',params:[addr,'latest']})));
+  const nonce=parseInt(JSON.parse(nR.body).result||'0x0',16);
+  const gR=JSON.parse(AndroidBridge.httpRequest('POST',rpc,'{"Content-Type":"application/json"}',JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_gasPrice',params:[]})));
+  const gasHex=JSON.parse(gR.body).result||'0x3b9aca00';
+  const wei=BigInt(Math.floor(amt*1e18)).toString();
+  const signed=JSON.parse(AndroidBridge.signEvmTx(currentChain,to,wei,nonce,BigInt(gasHex).toString(),cid));
+  if(!signed.ok){out.textContent='sign err: '+signed.err;return}
+  const b=JSON.parse(AndroidBridge.httpRequest('POST',rpc,'{"Content-Type":"application/json"}',JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_sendRawTransaction',params:['0x'+signed.encoded]})));
+  out.textContent='broadcast: '+b.body.slice(0,180);
+}
 if(localStorage.getItem('sv_session')){document.getElementById('lockScreen').style.display='none';initWallet()}
 </script></body></html>

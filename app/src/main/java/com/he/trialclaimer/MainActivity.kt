@@ -255,5 +255,56 @@ class MainActivity : Activity() {
                 JSONObject().put("ok", false).put("err", e.message).toString()
             }
         }
+
+        @JavascriptInterface
+        fun signErc20Tx(
+            chain: String,
+            contract: String,
+            to: String,
+            amountRaw: String,
+            decimals: Int,
+            nonce: Int,
+            gasPrice: String,
+            chainId: Int
+        ): String {
+            return try {
+                val seed = getSeed()
+                if (seed.isEmpty()) return JSONObject().put("ok", false).put("err", "no seed").toString()
+                val wallet = HDWallet(seed, "")
+                val pk: PrivateKey = wallet.getKeyForCoin(coinFor(chain))
+                val cleanTo = to.removePrefix("0x").padStart(64, '0')
+                val amountHex = java.math.BigInteger(amountRaw).toString(16).padStart(64, '0')
+                val data = "0xa9059cbb" + cleanTo + amountHex
+                val signingInput = Ethereum.SigningInput.newBuilder()
+                    .setChainId(chainId)
+                    .setNonce(nonce.toLong())
+                    .setGasPrice(gasPrice)
+                    .setGasLimit("65000")
+                    .setToAddress(contract)
+                    .setTransaction(Ethereum.Transaction.newBuilder()
+                        .setContractGeneric(Ethereum.Transaction.ContractGeneric.newBuilder()
+                            .setAmount(amountRaw)
+                            .setData(byteArrayToHex(data).let { hexStringToByteArray(it) })
+                            .build())
+                        .build())
+                    .setPrivateKey(pk.data())
+                    .build()
+                val output = AnySigner.sign(signingInput.toByteArray(), CoinType.ETHEREUM, Ethereum.SigningOutput.parser())
+                JSONObject().put("ok", true).put("encoded", output.encoded).toString()
+            } catch (e: Exception) {
+                JSONObject().put("ok", false).put("err", e.message).toString()
+            }
+        }
+
+        private fun byteArrayToHex(s: String): String = s
+        private fun hexStringToByteArray(s: String): ByteArray {
+            val clean = s.removePrefix("0x")
+            val out = ByteArray(clean.length / 2)
+            for (i in out.indices) {
+                out[i] = clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+            }
+            return out
+        }
+
     }
 }
